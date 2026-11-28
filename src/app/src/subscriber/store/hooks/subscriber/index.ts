@@ -5,6 +5,7 @@ export * from './useContent';
 export * from './useFetchResults';
 export * from './useFilters';
 export * from './useFolders';
+export * from './useLiveEvents';
 export * from './useNavigateAndScroll';
 export * from './useProducts';
 export * from './useReportAI';

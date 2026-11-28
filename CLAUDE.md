@@ -127,11 +127,27 @@ both. See `src/app/README.md`.
 | `src/app/src/subscriber/`  | React subscriber design — report consumption, alerts                                      |
 | `src/app/src/shared/`      | Components, hooks, API clients and types shared by both designs                           |
 | `src/services/{name}/` | ~18 console microservices, each a Kafka consumer/producer                                 |
+| `src/tools/live-ingest/` | Live Events capture script for the Mac Mini, its launchd agent and the local simulator       |
 | `src/libs/dal/`        | EF Core `TNOContext`, all 180+ migrations, entity configs                                 |
 | `src/libs/entities/`   | Domain model entities                                                                     |
 | `src/libs/models/`     | API DTOs / response models                                                                |
 | `src/libs/kafka/`      | `IKafkaListener`, `IKafkaMessenger`, `KafkaHubLifetimeManager`                            |
 | `src/libs/services/`   | Base class for all microservices (Serilog, health checks, service loop)                   |
+
+### Live Events
+
+Live audio (BC Legislature, scrums) streamed by a Mac Mini to `PUT /api/live/ingest/segments/{n}.ts`
+(FFmpeg HLS muxer, `X-Live-Ingest-Key` header — never put the key in a URL, the API logs query
+strings). The API stores each segment in `ILiveMediaStore` and produces it to the `live-audio` topic
+keyed by source; `src/services/live-transcription` (one replica, `MaxThreads: 1`, ordered) transcribes
+it, writes the HLS playlists and saves the recording as content when the event ends. Keyword matches
+create a `live_keyword_alert` (unique per group and event) and a `notify` request with
+`LiveKeywordAlertId`. Plan and decisions: `docs/planning/live-events/README.md`.
+
+Locally there is no S3, Azure Speech key or Mac: live media goes to the `tno-live-data` volume
+(`LiveMedia:FilePath`; S3 only when `LiveMedia:S3:*` is set), speech is recognized offline by Vosk
+(`Service__Recognizer=Vosk`), and the `live-ingest-simulator` service (profile `live-simulator`,
+`src/tools/live-ingest`) streams generated speech like the Mac does.
 
 ### .NET Configuration Pattern
 

@@ -10,3 +10,4 @@ export * from './useNamespace';
 export * from './useQuery';
 export * from './useTabValidationToasts';
 export * from './useWindowSize';
+export * from './useLoadOnChange';

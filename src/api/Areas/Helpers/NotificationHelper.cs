@@ -95,7 +95,8 @@ public class NotificationHelper : INotificationHelper
         var notification = _notificationService.FindById(model.NotificationId) ?? throw new ArgumentException("Parameter 'model.NotificationId' did not return a notification.");
         if (notification.Template == null) throw new InvalidOperationException("Parameter 'Notification.Template' is required");
 
-        var content = _contentService.FindById(model.ContentId) ?? throw new NoContentException($"Content '{model.ContentId}' does not exist");
+        if (model.ContentId == null) throw new ArgumentException("Parameter 'model.ContentId' is required to generate a content notification.");
+        var content = _contentService.FindById(model.ContentId.Value) ?? throw new NoContentException($"Content '{model.ContentId}' does not exist");
         var notificationModel = new Areas.Services.Models.Notification.NotificationModel(notification, _serializerOptions);
         var contentModel = new ContentModel(content);
 

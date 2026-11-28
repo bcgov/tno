@@ -1,0 +1,6 @@
+# Copy to live-ingest.conf (chmod 600) on the Mac Mini. Keep the key out of the command line and out of source control.
+LIVE_INGEST_URL=https://<mmi host>/api/live/ingest
+LIVE_INGEST_KEY=<the live source's ingest key>
+# The avfoundation audio device index: ffmpeg -f avfoundation -list_devices true -i ""
+AUDIO_DEVICE=0
+SEGMENT_SECONDS=2

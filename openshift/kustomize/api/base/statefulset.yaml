@@ -277,6 +277,28 @@ spec:
                   name: s3-backup-credentials
                   key: S3_SERVICE_URL
 
+            # Live Events audio segments and playlists in S3; the live-transcription service must use the same bucket and prefix.
+            - name: LiveMedia__S3__AccessKey
+              valueFrom:
+                secretKeyRef:
+                  name: s3-backup-credentials
+                  key: S3_ACCESS_KEY
+            - name: LiveMedia__S3__SecretKey
+              valueFrom:
+                secretKeyRef:
+                  name: s3-backup-credentials
+                  key: S3_SECRET_KEY
+            - name: LiveMedia__S3__BucketName
+              valueFrom:
+                secretKeyRef:
+                  name: s3-backup-credentials
+                  key: S3_BUCKET_NAME
+            - name: LiveMedia__S3__ServiceUrl
+              valueFrom:
+                secretKeyRef:
+                  name: s3-backup-credentials
+                  key: S3_SERVICE_URL
+
             # CHES Configuration
             - name: CHES__From
               valueFrom:

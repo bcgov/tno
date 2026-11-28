@@ -148,6 +148,12 @@ public partial class TNOContext : DbContext
     public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
     public DbSet<NotificationTemplate> NotificationTemplates => Set<NotificationTemplate>();
     public DbSet<UserContentNotification> UserContentNotifications => Set<UserContentNotification>();
+
+    public DbSet<LiveSource> LiveSources => Set<LiveSource>();
+    public DbSet<LiveEvent> LiveEvents => Set<LiveEvent>();
+    public DbSet<LiveTranscript> LiveTranscripts => Set<LiveTranscript>();
+    public DbSet<LiveKeywordGroup> LiveKeywordGroups => Set<LiveKeywordGroup>();
+    public DbSet<LiveKeywordAlert> LiveKeywordAlerts => Set<LiveKeywordAlert>();
     #endregion
 
     #region Products

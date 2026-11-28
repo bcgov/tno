@@ -48,5 +48,10 @@ public class NotificationOptions : ServiceOptions
     /// get/set - Number of milliseconds to wait before a failed email is tried again.
     /// </summary>
     public int ResendDelayMS { get; set; } = 30000;
+
+    /// <summary>
+    /// get/set - Minutes after a live event ends that its keyword alerts are still sent ("listen live" no longer applies after that).
+    /// </summary>
+    public int LiveAlertGraceMinutes { get; set; } = 0;
     #endregion
 }

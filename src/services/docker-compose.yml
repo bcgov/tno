@@ -284,6 +284,62 @@ services:
       retries: 3
       start_period: 30s
 
+  live-transcription:
+    image: tno:live-transcription
+    profiles:
+      - all
+      - service
+    restart: "no"
+    container_name: tno-live-transcription
+    build:
+      context: ./
+      dockerfile: src/services/live-transcription/Dockerfile
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 750M
+        reservations:
+          cpus: "0.05"
+          memory: 100M
+    env_file:
+      - src/services/live-transcription/.env
+    ports:
+      - ${LIVE_TRANSCRIPTION_PORT:-40044}:8081
+    depends_on:
+      - api
+      - broker
+    networks:
+      - tno
+    volumes:
+      - tno-api-data:/data
+      - tno-live-data:/data/live
+    healthcheck:
+      test: curl -s -f http://localhost:8081/health || exit 1
+      interval: 1m
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # Simulates the Mac Mini capture station: streams a generated speech sample to the Live Events ingest endpoint.
+  # Set LIVE_INGEST_KEY in src/tools/live-ingest/simulator/.env to a live source's ingest key.
+  live-ingest-simulator:
+    image: tno:live-ingest-simulator
+    profiles:
+      - live-simulator
+    restart: "no"
+    container_name: tno-live-ingest-simulator
+    build:
+      context: ./src/tools/live-ingest
+      dockerfile: simulator/Dockerfile
+    env_file:
+      - path: src/tools/live-ingest/simulator/.env
+        required: false
+    environment:
+      LIVE_INGEST_URL: ${LIVE_INGEST_URL:-http://nginx:80/api/live/ingest}
+    networks:
+      - tno
+
   auto-clipper:
     image: tno:auto-clipper
     profiles:

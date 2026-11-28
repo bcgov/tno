@@ -7,6 +7,7 @@ export * from './enums';
 export * from './extractFileName';
 export * from './fetchIfNoneMatch';
 export * from './filterEnabledOptions';
+export * from './findKeywordMatches';
 export * from './formatDashboardDate';
 export * from './formatIdir';
 export * from './getCookie';

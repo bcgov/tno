@@ -1,0 +1,19 @@
+[
+  { "text": "The Premier spoke about housing today.", "keywords": ["housing"], "match": "housing" },
+  { "text": "HOUSING is the priority", "keywords": ["housing"], "match": "housing" },
+  { "text": "The housings were inspected.", "keywords": ["housing"], "match": null },
+  { "text": "Taxpayers will benefit.", "keywords": ["tax"], "match": null },
+  { "text": "A new carbon tax, announced today.", "keywords": ["tax"], "match": "tax" },
+  { "text": "We discussed the carbon   tax rebate.", "keywords": ["carbon tax"], "match": "carbon tax" },
+  { "text": "We discussed the carbon-tax rebate.", "keywords": ["carbon tax"], "match": "carbon tax" },
+  { "text": "Carbon pricing and taxes", "keywords": ["carbon tax"], "match": null },
+  { "text": "La ministre de la Santé a répondu.", "keywords": ["sante"], "match": "sante" },
+  { "text": "La ministre de la Sante a repondu.", "keywords": ["Santé"], "match": "Santé" },
+  { "text": "Questions about B.C. Hydro rates", "keywords": ["b c hydro"], "match": "b c hydro" },
+  { "text": "Questions about BC Hydro rates", "keywords": ["Site C", "BC Hydro"], "match": "BC Hydro" },
+  { "text": "Nothing relevant here", "keywords": ["", "  ", "!!"], "match": null },
+  { "text": "", "keywords": ["housing"], "match": null },
+  { "text": "Bill 44 passed second reading", "keywords": ["bill 44"], "match": "bill 44" },
+  { "text": "Bill 440 passed", "keywords": ["bill 44"], "match": null },
+  { "text": "health, housing; and education.", "keywords": ["education", "housing"], "match": "education" }
+]

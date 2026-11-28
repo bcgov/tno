@@ -5,7 +5,8 @@ export interface INotificationInstanceModel extends IAuditColumnsModel {
   id: number;
   notificationId: number;
   notification: INotificationModel;
-  contentId: number;
+  contentId?: number;
+  liveKeywordAlertId?: number;
   ownerId?: number;
   sentOn?: string;
   status: NotificationStatusName;

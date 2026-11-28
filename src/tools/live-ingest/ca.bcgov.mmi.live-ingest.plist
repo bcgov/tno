@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  launchd agent that keeps the Live Events capture running on the Mac Mini.
+  Install for the capture user (it needs microphone permission, so it must be an agent, not a daemon):
+    cp ca.bcgov.mmi.live-ingest.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/ca.bcgov.mmi.live-ingest.plist
+  Paths below assume the files were copied to /usr/local/mmi-live-ingest.
+-->
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>ca.bcgov.mmi.live-ingest</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>/bin/bash</string>
+      <string>/usr/local/mmi-live-ingest/live-ingest.sh</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+      <key>LIVE_INGEST_CONFIG</key>
+      <string>/usr/local/mmi-live-ingest/live-ingest.conf</string>
+      <key>PATH</key>
+      <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true />
+    <key>KeepAlive</key>
+    <true />
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+    <key>StandardOutPath</key>
+    <string>/usr/local/mmi-live-ingest/logs/live-ingest.log</string>
+    <key>StandardErrorPath</key>
+    <string>/usr/local/mmi-live-ingest/logs/live-ingest.log</string>
+  </dict>
+</plist>

@@ -498,6 +498,42 @@ Kafka__BootstrapServers=broker:29092" >> ./src/services/transcription/.env
     echo "./src/services/transcription/.env created"
 fi
 
+## Live Transcription Service
+if test -f "./src/services/live-transcription/.env"; then
+    echo "./src/services/live-transcription/.env exists"
+else
+echo \
+"ASPNETCORE_ENVIRONMENT=Development
+ASPNETCORE_URLS=http://+:8081
+
+Auth__Keycloak__Authority=http://keycloak:8080
+Auth__Keycloak__Audience=mmi-service-account
+Auth__Keycloak__Secret={YOU WILL NEED TO GET THIS FROM KEYCLOAK}
+Auth__OIDC__Token=/realms/mmi/protocol/openid-connect/token
+
+Service__ApiUrl=http://api:8080/api
+
+# Locally there is no Azure Speech key, so speech is recognized offline by Vosk (model in the image).
+# To use Azure Speech set Service__Recognizer=Azure and a key.
+Service__Recognizer=Vosk
+# Service__AzureCognitiveServicesKey={ENTER A VALID AZURE KEY}
+# Service__AzureRegion=canadacentral
+
+# Locally there is no S3; audio segments are stored in the shared volume (LiveMedia__FilePath).
+# In OpenShift set LiveMedia__S3__BucketName, __ServiceUrl, __AccessKey and __SecretKey (in the API too).
+LiveMedia__FilePath=/data/live
+
+CHES__AuthUrl=https://dev.loginproxy.gov.bc.ca/auth/realms/comsvcauth/protocol/openid-connect/token
+CHES__HostUri=https://ches-dev.api.gov.bc.ca/api/v1
+CHES__Username={YOU WILL NEED TO GET THIS FROM CHES}
+CHES__Password={YOU WILL NEED TO GET THIS FROM CHES}
+CHES__EmailAuthorized=true
+# CHES__OverrideTo=
+
+Kafka__BootstrapServers=broker:29092" >> ./src/services/live-transcription/.env
+    echo "./src/services/live-transcription/.env created"
+fi
+
 ## Auto Clipper Service
 if test -f "./src/services/auto-clipper/.env"; then
     echo "./src/services/auto-clipper/.env exists"

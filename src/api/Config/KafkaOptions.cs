@@ -86,5 +86,10 @@ public class KafkaOptions
     /// get/set - The Kafka topic name to request an automation run be executed.
     /// </summary>
     public string AutomationTopic { get; set; } = "automation";
+
+    /// <summary>
+    /// get/set - The topic live event audio segments and start/stop messages are sent to.
+    /// </summary>
+    public string LiveAudioTopic { get; set; } = "live-audio";
     #endregion
 }

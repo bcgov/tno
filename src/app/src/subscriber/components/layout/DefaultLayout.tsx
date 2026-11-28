@@ -1,8 +1,9 @@
 import React from 'react';
-import { Outlet, useParams } from 'react-router';
+import { Outlet, useNavigate, useParams } from 'react-router';
 import { toast } from 'react-toastify';
 
 import {
+  ILiveKeywordAlertModel,
   IReportMessageModel,
   ISystemMessageModel,
   MessageTargetKey,
@@ -41,6 +42,7 @@ export const DefaultLayout: React.FC<ILayoutProps> = ({ children, ...rest }) => 
   const keycloak = useKeycloakWrapper();
   const { setToken } = React.useContext(SummonContext);
   const { popout } = useParams();
+  const navigate = useNavigate();
   const hub = useApiHub();
   const { toggle: toggleSystemMessage, isShowing: showSystemMessage } = useModal();
   useToastError();
@@ -89,6 +91,31 @@ export const DefaultLayout: React.FC<ILayoutProps> = ({ children, ...rest }) => 
   );
 
   hub.useHubEffect(MessageTargetKey.SystemMessage, onSystemMessage);
+
+  // A keyword group the user receives matched during a live event.
+  const onLiveKeywordAlert = React.useCallback(
+    (alert: ILiveKeywordAlertModel) => {
+      if (window.location.pathname === `/live-events/${alert.liveEventId}`) return;
+      toast.info(
+        <div>
+          <strong>{alert.liveEventName}</strong> is live: “{alert.keyword}” was mentioned (
+          {alert.liveKeywordGroupName}).{' '}
+          <a
+            href={`/live-events/${alert.liveEventId}`}
+            onClick={(e) => {
+              e.preventDefault();
+              navigate(`/live-events/${alert.liveEventId}`);
+            }}
+          >
+            Listen live
+          </a>
+        </div>,
+        { autoClose: 15000 },
+      );
+    },
+    [navigate],
+  );
+  hub.useHubEffect(MessageTargetKey.LiveKeywordAlert, onLiveKeywordAlert);
 
   return (
     <styled.Layout

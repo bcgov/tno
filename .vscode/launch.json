@@ -104,6 +104,18 @@
       "envFile": "${workspaceFolder}/src/services/transcription/.env"
     },
     {
+      "name": "Run Live Transcription Service",
+      "type": "coreclr",
+      "request": "launch",
+      "preLaunchTask": "build-live-transcription",
+      "program": "${workspaceFolder}/src/services/live-transcription/bin/Debug/net10.0/TNO.Services.LiveTranscription.dll",
+      "args": [],
+      "cwd": "${workspaceFolder}/src/services/live-transcription",
+      "console": "internalConsole",
+      "stopAtEntry": false,
+      "envFile": "${workspaceFolder}/src/services/live-transcription/.env"
+    },
+    {
       // Use IntelliSense to find out which attributes exist for C# debugging
       // Use hover for the description of the existing attributes
       // For further information visit https://github.com/OmniSharp/omnisharp-vscode/blob/master/debugger-launchjson.md

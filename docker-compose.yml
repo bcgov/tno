@@ -212,6 +212,7 @@ services:
     volumes:
       - tno-api-data:/data
       - tno-av-data:/av
+      - tno-live-data:/data/live
     networks:
       - tno
     labels:
@@ -459,6 +460,8 @@ volumes:
     name: tno-elastic-snapshots
   tno-api-data:
     name: tno-api-data
+  tno-live-data:
+    name: tno-live-data
   tno-av-data:
     name: tno-av-data
   tno-ssh-data:

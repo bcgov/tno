@@ -1,18 +1,24 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using TNO.API.Keycloak;
+using TNO.Keycloak;
 
 namespace TNO.API.SignalR;
 
 /// <summary>
 /// The MessageHub class, provides the SignalR hub to control messages.
 /// </summary>
-[AllowAnonymous]
 [Authorize]
 public class MessageHub : Hub
 {
     #region Variables
     private readonly IKeycloakHelper _keycloakHelper;
+    private readonly IAuthorizationService _authorizationService;
+
+    /// <summary>
+    /// Rooms with this prefix carry live event transcripts and require a subscriber, editor or administrator role.
+    /// </summary>
+    private const string LiveEventRoomPrefix = "live-event-";
     #endregion
 
     #region Constructors
@@ -20,9 +26,11 @@ public class MessageHub : Hub
     /// Creates a new instance of a MessageHub, initializes with specified parameters.
     /// </summary>
     /// <param name="keycloakHelper"></param>
-    public MessageHub(IKeycloakHelper keycloakHelper)
+    /// <param name="authorizationService"></param>
+    public MessageHub(IKeycloakHelper keycloakHelper, IAuthorizationService authorizationService)
     {
         _keycloakHelper = keycloakHelper;
+        _authorizationService = authorizationService;
     }
     #endregion
 
@@ -35,6 +43,13 @@ public class MessageHub : Hub
     [HubMethodName("JoinRoom")]
     public async Task JoinRoomAsync(string name)
     {
+        if (name.StartsWith(LiveEventRoomPrefix, StringComparison.Ordinal))
+        {
+            var user = this.Context.User ?? throw new HubException("Not authorized to join this room");
+            var result = await _authorizationService.AuthorizeAsync(user, null,
+                new KeycloakClientRoleRequirement(ClientRole.Subscriber, ClientRole.Editor, ClientRole.Administrator));
+            if (!result.Succeeded) throw new HubException("Not authorized to join this room");
+        }
         await this.Groups.AddToGroupAsync(this.Context.ConnectionId, name);
     }
 

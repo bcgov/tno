@@ -358,6 +358,12 @@ public class NotificationManager : ServiceManager<NotificationOptions>, IService
     private async Task ProcessNotificationAsync(ConsumeResult<string, NotificationRequestModel> result)
     {
         var request = result.Message.Value;
+        if (request.Destination.HasFlag(NotificationDestination.NotificationService) && request.LiveKeywordAlertId.HasValue)
+        {
+            await ProcessLiveKeywordAlertAsync(request);
+            return;
+        }
+
         if (request.Destination.HasFlag(NotificationDestination.NotificationService))
         {
             // A request this service sent back to Kafka because emails failed carries its retry state.
@@ -417,7 +423,12 @@ public class NotificationManager : ServiceManager<NotificationOptions>, IService
                 // A notification with no content will execute its filter to find content.
                 // It will only return content posted on after the prior instance.
                 var notification = await this.Api.GetNotificationAsync(request.NotificationId.Value);
-                if (notification != null)
+                if (notification != null && await this.Api.IsLiveKeywordNotificationAsync(notification.Id))
+                {
+                    // A live keyword group's notification is only sent for its live alerts, never for content.
+                    this.Logger.LogDebug("Notification belongs to a live keyword group and has no content filter.  Notification: {notification}", notification.Id);
+                }
+                else if (notification != null)
                 {
                     if (notification.IsEnabled)
                     {
@@ -447,6 +458,135 @@ public class NotificationManager : ServiceManager<NotificationOptions>, IService
     }
 
     /// <summary>
+    /// Send the notification of a live keyword group for a live keyword alert.
+    /// It is sent once per alert (the API creates at most one alert per group and event) to the
+    /// notification's subscribers, and is not sent once the event has ended: it asks them to listen live.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <returns></returns>
+    private async Task ProcessLiveKeywordAlertAsync(NotificationRequestModel request)
+    {
+        var retry = NotificationRetryModel.From((object?)request.Data);
+        if (retry != null) await WaitToRetryAsync(request, retry);
+
+        var alert = await this.Api.GetLiveKeywordAlertAsync(request.LiveKeywordAlertId!.Value);
+        if (alert == null)
+        {
+            this.Logger.LogWarning("Live keyword alert does not exist.  Alert: {alertId}", request.LiveKeywordAlertId);
+            return;
+        }
+        if (alert.LiveEventStatus != LiveEventStatus.Live
+            && (alert.LiveEventEndedOn == null || DateTime.UtcNow - alert.LiveEventEndedOn.Value > TimeSpan.FromMinutes(this.Options.LiveAlertGraceMinutes)))
+        {
+            this.Logger.LogInformation("Live keyword alert not sent, the event has ended.  Alert: {alertId}, Event: {eventId}", alert.Id, alert.LiveEventId);
+            return;
+        }
+
+        var notification = await this.Api.GetNotificationAsync(alert.NotificationId);
+        if (notification == null || !notification.IsEnabled || notification.Template == null)
+        {
+            this.Logger.LogInformation("Live keyword alert not sent, the notification does not exist or is disabled.  Alert: {alertId}, Notification: {notificationId}", alert.Id, alert.NotificationId);
+            return;
+        }
+
+        await HandleChesEmailOverrideAsync(request);
+
+        var subscribers = await GetNotificationSubscribersAsync(notification, null);
+        if (retry != null) subscribers = subscribers.Where(s => retry.UserIds.Contains(s.Id)).ToArray();
+
+        var subject = (await this.NotificationEngine.GenerateLiveAlertAsync(notification, alert, false, request.IsPreview)).Trim();
+        var body = await this.NotificationEngine.GenerateLiveAlertAsync(notification, alert, true, request.IsPreview);
+        var now = DateTime.Now;
+        var emails = subscribers
+            .Select(user => new NotificationEmail(
+                new List<EmailContextModel>
+                {
+                    new(new[] { user.GetEmail() }, new Dictionary<string, object>()
+                    {
+                        { "id", user.Id },
+                        { "firstName", user.FirstName ?? "" },
+                        { "lastName", user.LastName ?? "" },
+                    }, now) { Tag = notification.Name },
+                },
+                subject,
+                user))
+            .Where(e => e.Contexts.Any(c => c.To.Any(t => !String.IsNullOrWhiteSpace(t))))
+            .ToArray();
+
+        var failed = new List<(NotificationEmail Email, Exception Error)>();
+        foreach (var email in emails)
+        {
+            var merge = new EmailMergeModel(this.ChesOptions.From, email.Contexts, email.Subject, body)
+            {
+                Encoding = EmailEncodings.Utf8,
+                BodyType = EmailBodyTypes.Html,
+                Priority = EmailPriorities.Normal,
+            };
+            try
+            {
+                var response = await this.Ches.SendEmailAsync(merge);
+                this.Logger.LogInformation("Live keyword alert sent to CHES.  Alert: {alertId}, Notification: {notificationId}, Emails: {emails}", alert.Id, notification.Id, email.Emails);
+                if (!request.IsPreview) await SaveLiveAlertInstanceAsync(notification, alert, email, body, NotificationStatus.Accepted, response);
+            }
+            catch (Exception ex)
+            {
+                this.Logger.LogError(ex, "Failed to send live keyword alert.  Alert: {alertId}, Emails: {emails}", alert.Id, email.Emails);
+                failed.Add((email, ex));
+            }
+        }
+        if (failed.Count == 0 || request.IsPreview) return;
+
+        var failureCount = retry?.FailureCount ?? 0;
+        if (this.Options.ResendOnFailure && failureCount < this.Options.ResendAttemptLimit)
+        {
+            await this.Api.SendMessageAsync(new NotificationRequestModel()
+            {
+                Destination = NotificationDestination.NotificationService,
+                LiveKeywordAlertId = alert.Id,
+                Data = new NotificationRetryModel()
+                {
+                    FailureCount = failureCount + 1,
+                    UserIds = failed.Where(f => f.Email.Subscriber != null).Select(f => f.Email.Subscriber!.Id).ToArray(),
+                    RetryAfter = DateTime.UtcNow.AddMilliseconds(Math.Max(0, this.Options.ResendDelayMS)),
+                }.ToData(),
+            });
+            return;
+        }
+        foreach (var (email, error) in failed)
+            await SaveLiveAlertInstanceAsync(notification, alert, email, body, NotificationStatus.Failed, error.Data["error"] ?? new { message = error.GetAllMessages() });
+    }
+
+    /// <summary>
+    /// Record the outcome of a live keyword alert email as a notification instance.
+    /// </summary>
+    private async Task SaveLiveAlertInstanceAsync(
+        API.Areas.Services.Models.Notification.NotificationModel notification,
+        TNO.API.Models.Live.LiveKeywordAlertModel alert,
+        NotificationEmail email,
+        string body,
+        NotificationStatus status,
+        object? response)
+    {
+        try
+        {
+            var instance = new NotificationInstance(notification.Id, null, notification.OwnerId)
+            {
+                LiveKeywordAlertId = alert.Id,
+                Status = status,
+                SentOn = status == NotificationStatus.Accepted ? DateTime.UtcNow : null,
+                Response = JsonSerializer.SerializeToDocument(response, _serializationOptions),
+                Subject = email.Subject,
+                Body = body,
+            };
+            await this.Api.AddNotificationInstanceAsync(new API.Areas.Services.Models.NotificationInstance.NotificationInstanceModel(instance, _serializationOptions));
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Failed to record the live keyword alert instance.  Alert: {alertId}, Status: {status}", alert.Id, status);
+        }
+    }
+
+    /// <summary>
     /// The alert has been sent, remove the flag from the content so that future alerts can be sent.
     /// </summary>
     /// <param name="content"></param>
@@ -467,7 +607,7 @@ public class NotificationManager : ServiceManager<NotificationOptions>, IService
     /// <param name="notification"></param>
     /// <param name="content"></param>
     /// <returns></returns>
-    private async Task<IEnumerable<API.Areas.Services.Models.Notification.UserModel>> GetNotificationSubscribersAsync(API.Areas.Services.Models.Notification.NotificationModel notification, API.Areas.Services.Models.Content.ContentModel content)
+    private async Task<IEnumerable<API.Areas.Services.Models.Notification.UserModel>> GetNotificationSubscribersAsync(API.Areas.Services.Models.Notification.NotificationModel notification, API.Areas.Services.Models.Content.ContentModel? content)
     {
         // Get all the subscribers for this notification.
         // Expand any distribution lists.
@@ -493,7 +633,8 @@ public class NotificationManager : ServiceManager<NotificationOptions>, IService
 
         // Add any users who are subscribed to the content.
         // Users can subscriber to content by asking for a transcript.
-        subscribers.AddRange(content.UserNotifications.Where(cun => cun.User != null && cun.IsSubscribed && cun.User.AccountType != UserAccountType.Distribution && !cun.User.IsVacationMode())
+        if (content != null)
+            subscribers.AddRange(content.UserNotifications.Where(cun => cun.User != null && cun.IsSubscribed && cun.User.AccountType != UserAccountType.Distribution && !cun.User.IsVacationMode())
             .Select(cun => new API.Areas.Services.Models.Notification.UserModel(cun.User!)));
 
         // Remove duplicate subscribers.  This can occur if a user is both subscribed to the content and the notification.

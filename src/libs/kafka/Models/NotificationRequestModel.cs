@@ -27,6 +27,11 @@ public class NotificationRequestModel
     public long? ContentId { get; set; }
 
     /// <summary>
+    /// get/set - The live keyword alert to send a notification for (instead of content).
+    /// </summary>
+    public long? LiveKeywordAlertId { get; set; }
+
+    /// <summary>
     /// get/set - JSON object with data to be passed to the notification template.
     /// </summary>
     public dynamic Data { get; set; } = new { };

@@ -1,0 +1,26 @@
+---
+# Configuration settings
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: live-transcription-service
+  namespace: default
+  annotations:
+    description: Live transcription service configuration settings
+    created-by: jeremy.foster
+  labels:
+    name: live-transcription-service
+    part-of: tno
+    version: 1.0.0
+    component: live-transcription-service
+    managed-by: kustomize
+data:
+  KAFKA_CLIENT_ID: LiveTranscription
+  MAX_FAILURE_LIMIT: "5"
+  TOPICS: live-audio
+  RECOGNIZER: Azure
+  SILENCE_TIMEOUT_SECONDS: "600"
+  MAX_DURATION_MINUTES: "720"
+  CONTENT_STATUS: Draft
+  CHES_EMAIL_ENABLED: "true"
+  CHES_EMAIL_AUTHORIZED: "true"
