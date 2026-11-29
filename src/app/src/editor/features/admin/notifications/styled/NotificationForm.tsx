@@ -103,4 +103,13 @@ export const NotificationForm = styled(FormPage)`
     color: #6b6b6b;
     margin: 0.25rem 0 0;
   }
+
+  .preview-failure {
+    color: #d8292f;
+
+    pre {
+      white-space: pre-wrap;
+      font-size: 0.85rem;
+    }
+  }
 `;

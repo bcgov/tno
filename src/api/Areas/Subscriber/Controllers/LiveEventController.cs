@@ -116,9 +116,16 @@ public class LiveEventController : ControllerBase
     [SwaggerOperation(Tags = new[] { "LiveEvent" })]
     public async Task<IActionResult> GetPlaylistAsync(int id, string name)
     {
-        if (name != "live" && name != "replay") return NotFound();
+        // The key is built from the id and a fixed name, never from the route value.
+        var key = name switch
+        {
+            "live" => LiveMediaKey.LivePlaylist(id),
+            "replay" => LiveMediaKey.ReplayPlaylist(id),
+            _ => null,
+        };
+        if (key == null) return NotFound();
         FindVisible(id);
-        var stream = await _store.GetAsync($"{id}/{name}.m3u8");
+        var stream = await _store.GetAsync(key);
         if (stream == null) return NotFound();
         Response.Headers.CacheControl = "no-store";
         return File(stream, "application/vnd.apple.mpegurl");

@@ -585,12 +585,12 @@ public class NotificationManager : ServiceManager<NotificationOptions>, IService
             try
             {
                 var response = await this.Ches.SendEmailAsync(merge);
-                this.Logger.LogInformation("Live keyword alert sent to CHES.  Alert: {alertId}, Notification: {notificationId}, Emails: {emails}", alert.Id, notification.Id, email.Emails);
+                this.Logger.LogInformation("Live keyword alert sent to CHES.  Alert: {alertId}, Notification: {notificationId}, Subscriber: {userId}, Recipients: {count}", alert.Id, notification.Id, email.Subscriber?.Id, email.Contexts.Sum(c => c.To.Count()));
                 if (!request.IsPreview) await SaveLiveAlertInstanceAsync(notification, alert, email, body, NotificationStatus.Accepted, response);
             }
             catch (Exception ex)
             {
-                this.Logger.LogError(ex, "Failed to send live keyword alert.  Alert: {alertId}, Emails: {emails}", alert.Id, email.Emails);
+                this.Logger.LogError(ex, "Failed to send live keyword alert.  Alert: {alertId}, Subscriber: {userId}, Recipients: {count}", alert.Id, email.Subscriber?.Id, email.Contexts.Sum(c => c.To.Count()));
                 failed.Add((email, ex));
             }
         }

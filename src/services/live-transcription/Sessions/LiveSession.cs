@@ -219,12 +219,12 @@ public class LiveSession : IAsyncDisposable
     private async Task SavePlaylistAsync(bool ended)
     {
         var live = HlsPlaylistBuilder.BuildLive(_state.Segments, _options.PlaylistWindowSize, ended);
-        await _store.PutAsync($"{this.Event.Id}/live.m3u8", new MemoryStream(Encoding.UTF8.GetBytes(live)), "application/vnd.apple.mpegurl");
+        await _store.PutAsync(LiveMediaKey.LivePlaylist(this.Event.Id), new MemoryStream(Encoding.UTF8.GetBytes(live)), "application/vnd.apple.mpegurl");
         await _store.PutAsync(StateKey, new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(_state, _json)), "application/json");
         if (ended)
         {
             var replay = HlsPlaylistBuilder.BuildReplay(_state.Segments);
-            await _store.PutAsync($"{this.Event.Id}/replay.m3u8", new MemoryStream(Encoding.UTF8.GetBytes(replay)), "application/vnd.apple.mpegurl");
+            await _store.PutAsync(LiveMediaKey.ReplayPlaylist(this.Event.Id), new MemoryStream(Encoding.UTF8.GetBytes(replay)), "application/vnd.apple.mpegurl");
         }
     }
 

@@ -37,6 +37,8 @@ export const LiveNotificationPreview: React.FC = () => {
   const [sample, setSample] = React.useState({ eventName: '', keyword: '', excerpt: '' });
   const [to, setTo] = React.useState('');
   const [preview, setPreview] = React.useState<INotificationResultModel>();
+  // Why the preview failed, shown as text (it may contain markup from the template).
+  const [failure, setFailure] = React.useState<{ error: string; details: string }>();
 
   useLoadOnChange(values.id, () => {
     if (!values.id) return;
@@ -113,6 +115,7 @@ export const LiveNotificationPreview: React.FC = () => {
               variant={ButtonVariant.success}
               onClick={async () => {
                 try {
+                  setFailure(undefined);
                   setPreview(
                     await previewLiveNotification(values.id, {
                       ...test(),
@@ -122,10 +125,10 @@ export const LiveNotificationPreview: React.FC = () => {
                 } catch (ex) {
                   // Show why the template failed, e.g. a Razor compile error.
                   const data = (ex as AxiosError).response?.data as any;
-                  setPreview({
-                    subject: data?.error ?? 'The preview failed',
-                    body: `${data?.details ?? ''}<div>${data?.stackTrace ?? ''}</div>`,
-                    data: {},
+                  setPreview(undefined);
+                  setFailure({
+                    error: `${data?.error ?? 'The preview failed'}`,
+                    details: [data?.details, data?.stackTrace].filter((v) => v).join('\n'),
                   });
                 }
               }}
@@ -158,6 +161,12 @@ export const LiveNotificationPreview: React.FC = () => {
         </Col>
       </Row>
       <Col className="preview-notification">
+        {failure && (
+          <div className="preview-failure" role="alert">
+            <strong>{failure.error}</strong>
+            {failure.details && <pre>{failure.details}</pre>}
+          </div>
+        )}
         <div
           className="preview-subject"
           dangerouslySetInnerHTML={{ __html: preview?.subject ?? '' }}
