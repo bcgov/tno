@@ -1,4 +1,4 @@
-import { ILiveKeywordGroupModel } from '@/shared';
+import { defaultKeywordColor, ILiveKeywordGroupModel } from '@/shared';
 
 /** A new keyword group. */
 export const defaultKeywordGroup: ILiveKeywordGroupModel = {
@@ -9,6 +9,7 @@ export const defaultKeywordGroup: ILiveKeywordGroupModel = {
   sortOrder: 0,
   ownerId: 0,
   keywords: [''],
+  color: defaultKeywordColor,
   notificationId: 0,
   subscribers: [],
 };

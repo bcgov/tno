@@ -48,6 +48,11 @@ public class LiveKeywordGroupService : BaseService<LiveKeywordGroup, int>, ILive
         return QueryWithSubscribers().AsNoTracking().FirstOrDefault(g => g.Id == id);
     }
 
+    public LiveKeywordGroup? FindByNotificationId(int notificationId)
+    {
+        return QueryWithSubscribers().AsNoTracking().FirstOrDefault(g => g.NotificationId == notificationId);
+    }
+
     /// <summary>
     /// Every keyword group with its owner and subscribers, for editors.
     /// </summary>
@@ -60,6 +65,17 @@ public class LiveKeywordGroupService : BaseService<LiveKeywordGroup, int>, ILive
             .ThenBy(g => g.Owner!.Username)
             .ThenBy(g => g.Name)
             .ToArray();
+    }
+
+    /// <summary>
+    /// A '#rrggbb' color in lower case, or null when none is given.
+    /// </summary>
+    public static string? CleanColor(string? color)
+    {
+        if (String.IsNullOrWhiteSpace(color)) return null;
+        var value = color.Trim().ToLowerInvariant();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(value, "^#[0-9a-f]{6}$")) throw new InvalidOperationException("The color must be in the form '#rrggbb'");
+        return value;
     }
 
     private static string[] CleanKeywords(IEnumerable<string> keywords)
@@ -78,11 +94,18 @@ public class LiveKeywordGroupService : BaseService<LiveKeywordGroup, int>, ILive
         throw new InvalidOperationException($"The '{TemplateSettingName}' setting is not configured");
     }
 
-    private static string NotificationName(string groupName, int ownerId) => $"Live keywords: {groupName} ({ownerId})";
+    /// <summary>
+    /// The name of the notification a keyword group owns, which follows the group's name.
+    /// </summary>
+    /// <param name="groupName"></param>
+    /// <param name="ownerId"></param>
+    /// <returns></returns>
+    public static string NotificationName(string groupName, int ownerId) => $"Live keywords: {groupName} ({ownerId})";
 
-    public LiveKeywordGroup AddGroup(string name, string description, IEnumerable<string> keywords, bool isEnabled, int ownerId)
+    public LiveKeywordGroup AddGroup(string name, string description, IEnumerable<string> keywords, bool isEnabled, int ownerId, string? color = null)
     {
         var cleaned = CleanKeywords(keywords);
+        var cleanedColor = CleanColor(color) ?? LiveKeywordGroup.DefaultColor;
         if (cleaned.Length == 0) throw new InvalidOperationException("A keyword group needs at least one keyword");
 
         var notification = new Notification(0, NotificationName(name, ownerId), NotificationType.Email, ownerId, GetTemplateId())
@@ -102,6 +125,7 @@ public class LiveKeywordGroupService : BaseService<LiveKeywordGroup, int>, ILive
         {
             Description = description,
             Keywords = cleaned,
+            Color = cleanedColor,
             IsEnabled = isEnabled,
         };
         this.Context.LiveKeywordGroups.Add(group);
@@ -109,9 +133,10 @@ public class LiveKeywordGroupService : BaseService<LiveKeywordGroup, int>, ILive
         return FindWithSubscribers(group.Id)!;
     }
 
-    public LiveKeywordGroup UpdateGroup(int id, string name, string description, IEnumerable<string> keywords, bool isEnabled, long version)
+    public LiveKeywordGroup UpdateGroup(int id, string name, string description, IEnumerable<string> keywords, bool isEnabled, long version, int? ownerId = null, string? color = null)
     {
         var cleaned = CleanKeywords(keywords);
+        var cleanedColor = CleanColor(color);
         if (cleaned.Length == 0) throw new InvalidOperationException("A keyword group needs at least one keyword");
 
         var group = this.Context.LiveKeywordGroups.Include(g => g.Notification).FirstOrDefault(g => g.Id == id)
@@ -120,10 +145,21 @@ public class LiveKeywordGroupService : BaseService<LiveKeywordGroup, int>, ILive
         group.Name = name;
         group.Description = description;
         group.Keywords = cleaned;
+        if (cleanedColor != null) group.Color = cleanedColor;
         group.IsEnabled = isEnabled;
+        // A new owner is subscribed to the group; the previous owner keeps their subscription.
+        if (ownerId.HasValue && ownerId.Value != group.OwnerId)
+        {
+            if (!this.Context.Users.Any(u => u.Id == ownerId.Value)) throw new KeyNotFoundException($"User '{ownerId.Value}' does not exist");
+            group.OwnerId = ownerId.Value;
+            var subscription = this.Context.UserNotifications.FirstOrDefault(un => un.NotificationId == group.NotificationId && un.UserId == ownerId.Value);
+            if (subscription == null) this.Context.UserNotifications.Add(new UserNotification(ownerId.Value, group.NotificationId, true));
+            else subscription.IsSubscribed = true;
+        }
         if (group.Notification != null)
         {
             group.Notification.Name = NotificationName(name, group.OwnerId);
+            group.Notification.OwnerId = group.OwnerId;
             group.Notification.IsEnabled = isEnabled;
         }
         this.Context.SaveChanges();

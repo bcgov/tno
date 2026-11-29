@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { ILiveTranscriptModel } from '@/shared';
+import { IKeywordColor, ILiveTranscriptModel } from '@/shared';
 import { dayjs } from '@/shared/utils/date';
 
 import { HighlightedText } from './HighlightedText';
@@ -8,8 +8,8 @@ import { HighlightedText } from './HighlightedText';
 export interface ILiveTranscriptProps {
   lines: ILiveTranscriptModel[];
   interim?: ILiveTranscriptModel;
-  /** The keywords of the user's enabled groups, highlighted in the text. */
-  keywords: string[];
+  /** The keywords of the user's enabled groups, highlighted in the text in their group's color. */
+  keywords: IKeywordColor[];
   live: boolean;
 }
 

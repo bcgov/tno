@@ -37,5 +37,17 @@ public class LiveKeywordAlertService : BaseService<LiveKeywordAlert, long>, ILiv
             .OrderBy(a => a.Id)
             .ToArray();
     }
+
+    public IEnumerable<LiveKeywordAlert> FindForGroup(int liveKeywordGroupId, int quantity)
+    {
+        return this.Context.LiveKeywordAlerts
+            .AsNoTracking()
+            .Include(a => a.LiveEvent)
+            .Include(a => a.LiveKeywordGroup)
+            .Where(a => a.LiveKeywordGroupId == liveKeywordGroupId)
+            .OrderByDescending(a => a.Id)
+            .Take(quantity)
+            .ToArray();
+    }
     #endregion
 }

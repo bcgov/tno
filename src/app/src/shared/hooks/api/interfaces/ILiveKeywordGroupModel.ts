@@ -13,6 +13,8 @@ export interface ILiveKeywordGroupModel extends IAuditColumnsModel {
   ownerEmail?: string;
   /** Words and phrases; any one of them matching triggers the group. */
   keywords: string[];
+  /** The '#rrggbb' color the group's keywords are highlighted with in transcripts. */
+  color: string;
   notificationId: number;
   subscribers: ILiveKeywordSubscriberModel[];
 }

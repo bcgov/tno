@@ -11,13 +11,18 @@ public class FileLiveMediaStore : ILiveMediaStore
 
     public FileLiveMediaStore(IOptions<LiveMediaOptions> options)
     {
-        _root = Path.GetFullPath(options.Value.FilePath);
+        _root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.Value.FilePath)) + Path.DirectorySeparatorChar;
     }
+
+    /// <summary>
+    /// Whether the full path is inside the store's folder.
+    /// </summary>
+    private bool IsInStore(string path) => path.StartsWith(_root, StringComparison.Ordinal);
 
     private string Resolve(string key)
     {
         var path = Path.GetFullPath(Path.Combine(_root, key));
-        if (!path.StartsWith(_root, StringComparison.Ordinal)) throw new ArgumentException("Invalid key", nameof(key));
+        if (!IsInStore(path)) throw new ArgumentException("Invalid key", nameof(key));
         return path;
     }
 
@@ -36,7 +41,9 @@ public class FileLiveMediaStore : ILiveMediaStore
 
     public Task<Stream?> GetAsync(string key, CancellationToken cancellationToken = default)
     {
-        var path = Resolve(key);
+        // The key comes from a request, so the path is checked here as well as in Resolve before the file is opened.
+        var path = Path.GetFullPath(Path.Combine(_root, key));
+        if (!path.StartsWith(_root, StringComparison.Ordinal)) throw new ArgumentException("Invalid key", nameof(key));
         if (!File.Exists(path)) return Task.FromResult<Stream?>(null);
         Stream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         return Task.FromResult<Stream?>(stream);

@@ -197,6 +197,22 @@ export const LiveEvents = styled(FormPage)`
       margin: 0.35rem 0;
       max-width: 40rem;
 
+      .color-field {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+
+        input[type='color'] {
+          width: 3rem;
+          height: 2rem;
+          padding: 0.1rem;
+          border: 1px solid #ccc;
+          border-radius: 4px;
+          background: #fff;
+          cursor: pointer;
+        }
+      }
+
       textarea {
         font-family: inherit;
         font-size: 1rem;

@@ -19,6 +19,7 @@ export * from './getProperty';
 export * from './hasErrors';
 export * from './initFromLocalStorage';
 export * from './interfaces';
+export * from './keywordColors';
 export * from './isAudioFile';
 export * from './isImageFile';
 export * from './isInViewPort';

@@ -15,6 +15,50 @@ export const LiveEvents = styled.div`
     padding: 0 1rem 1rem 1rem;
   }
 
+  /* An event fills the page height: the transcript takes the space left and scrolls on its own. */
+  @media (min-width: 901px) {
+    &.event-view {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+
+      > .page-section {
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+
+      .live-events-layout {
+        flex: 1 1 auto;
+        min-height: 0;
+        align-items: stretch;
+      }
+
+      .event-detail {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+      }
+
+      .live-transcript {
+        flex: 1 1 auto;
+        min-height: 18rem;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .live-transcript .transcript-lines {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
+      }
+
+      aside {
+        min-height: 0;
+        overflow-y: auto;
+      }
+    }
+  }
+
   .live-events-layout {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
@@ -160,6 +204,7 @@ export const LiveEvents = styled.div`
 
     mark {
       background: #fcba19;
+      color: #000;
       padding: 0 0.1rem;
       border-radius: 2px;
     }
@@ -173,6 +218,28 @@ export const LiveEvents = styled.div`
       padding: 0.3rem 0.8rem;
       background: #d8292f;
       color: #fff;
+      cursor: pointer;
+    }
+  }
+
+  .keyword-form .color-field {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+
+    .field-label {
+      margin: 0;
+    }
+
+    input[type='color'] {
+      width: 3rem;
+      height: 2rem;
+      padding: 0.1rem;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background: #fff;
       cursor: pointer;
     }
   }

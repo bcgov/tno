@@ -3,6 +3,8 @@ import { FaEdit, FaPlus, FaToggleOff, FaToggleOn, FaTrash } from 'react-icons/fa
 import { toast } from 'react-toastify';
 
 import {
+  contrastTextColor,
+  defaultKeywordColor,
   ILiveKeywordGroupModel,
   ILiveKeywordSubscriberModel,
   ToggleButton,
@@ -185,7 +187,14 @@ export const KeywordGroups: React.FC<IKeywordGroupsProps> = ({
               </div>
               <div className="keywords">
                 {group.keywords.map((k) => (
-                  <span key={k} className="keyword">
+                  <span
+                    key={k}
+                    className="keyword"
+                    style={{
+                      background: group.color || defaultKeywordColor,
+                      color: contrastTextColor(group.color || defaultKeywordColor),
+                    }}
+                  >
                     {k}
                   </span>
                 ))}

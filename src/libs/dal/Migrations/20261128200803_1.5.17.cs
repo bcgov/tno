@@ -37,6 +37,7 @@ namespace TNO.DAL.Migrations
                         .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                     owner_id = table.Column<int>(type: "integer", nullable: false),
                     keywords = table.Column<string[]>(type: "text[]", nullable: false),
+                    color = table.Column<string>(type: "character varying(7)", maxLength: 7, nullable: false, defaultValue: "#fcba19"),
                     notification_id = table.Column<int>(type: "integer", nullable: false),
                     created_by = table.Column<string>(type: "character varying(250)", maxLength: 250, nullable: false),
                     created_on = table.Column<DateTime>(type: "timestamp with time zone", nullable: false, defaultValueSql: "CURRENT_TIMESTAMP"),

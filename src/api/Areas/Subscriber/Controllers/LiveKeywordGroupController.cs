@@ -74,7 +74,7 @@ public class LiveKeywordGroupController : ControllerBase
     {
         var user = _impersonate.GetCurrentUser();
         if (String.IsNullOrWhiteSpace(model.Name)) throw new BadRequestException("Name is required");
-        var result = _service.AddGroup(model.Name.Trim(), model.Description, model.Keywords, model.IsEnabled, user.Id);
+        var result = _service.AddGroup(model.Name.Trim(), model.Description, model.Keywords, model.IsEnabled, user.Id, model.Color);
         return CreatedAtAction(nameof(FindMine), null, new LiveKeywordGroupModel(result));
     }
 
@@ -89,7 +89,7 @@ public class LiveKeywordGroupController : ControllerBase
     {
         FindOwned(id);
         if (String.IsNullOrWhiteSpace(model.Name)) throw new BadRequestException("Name is required");
-        var result = _service.UpdateGroup(id, model.Name.Trim(), model.Description, model.Keywords, model.IsEnabled, model.Version ?? 0);
+        var result = _service.UpdateGroup(id, model.Name.Trim(), model.Description, model.Keywords, model.IsEnabled, model.Version ?? 0, null, model.Color);
         return new JsonResult(new LiveKeywordGroupModel(result));
     }
 

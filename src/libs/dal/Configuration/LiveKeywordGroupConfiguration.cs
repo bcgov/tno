@@ -11,6 +11,7 @@ public class LiveKeywordGroupConfiguration : BaseTypeConfiguration<LiveKeywordGr
         builder.Property(m => m.Id).IsRequired().ValueGeneratedOnAdd();
         builder.Property(m => m.OwnerId).IsRequired();
         builder.Property(m => m.Keywords).IsRequired().HasColumnType("text[]");
+        builder.Property(m => m.Color).IsRequired().HasMaxLength(7).HasDefaultValue(LiveKeywordGroup.DefaultColor);
         builder.Property(m => m.NotificationId).IsRequired();
 
         builder.HasOne(m => m.Owner).WithMany().HasForeignKey(m => m.OwnerId).OnDelete(DeleteBehavior.Cascade);

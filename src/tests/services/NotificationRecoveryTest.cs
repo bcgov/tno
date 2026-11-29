@@ -57,6 +57,7 @@ public class NotificationRecoveryTest
             var engine = new Mock<INotificationEngine>();
             engine.Setup(e => e.GenerateNotificationSubjectAsync(It.IsAny<NotificationModel>(), It.IsAny<TNO.TemplateEngine.Models.ContentModel>(), It.IsAny<bool>(), It.IsAny<bool>())).ReturnsAsync("subject");
             engine.Setup(e => e.GenerateNotificationBodyAsync(It.IsAny<NotificationModel>(), It.IsAny<TNO.TemplateEngine.Models.ContentModel>(), It.IsAny<string?>(), It.IsAny<bool>())).ReturnsAsync("body");
+            engine.Setup(e => e.GenerateLiveAlertAsync(It.IsAny<NotificationModel>(), It.IsAny<TNO.API.Models.Live.LiveKeywordAlertModel>(), It.IsAny<bool>(), It.IsAny<bool>())).ReturnsAsync("live");
             return engine.Object;
         }
     }
@@ -172,6 +173,60 @@ public class NotificationRecoveryTest
             },
         },
     };
+
+    private static ConsumeResult<string, NotificationRequestModel> LiveTest(NotificationRequestModel request) => new()
+    {
+        Topic = "notify",
+        Partition = new Partition(0),
+        Offset = new Offset(100),
+        Message = new Message<string, NotificationRequestModel> { Key = "live-test", Value = request },
+    };
+
+    [Fact]
+    public async Task LiveAlertTestWithSampleDataIsSentOnlyToTheRequestedAddress()
+    {
+        using var harness = new Harness();
+        harness.AddNotification(7, 1, 2);
+
+        await harness.Manager.Handle(LiveTest(new NotificationRequestModel
+        {
+            Destination = NotificationDestination.NotificationService,
+            NotificationId = 7,
+            LiveKeywordAlert = new TNO.API.Models.Live.LiveKeywordAlertModel { NotificationId = 7, LiveEventName = "Sample", Keyword = "budget", Excerpt = "the budget" },
+            To = "tester@test.com",
+            IsPreview = true,
+        }));
+
+        Assert.Equal(["tester@test.com"], harness.SentTo);
+        Assert.Empty(harness.Instances);
+        Assert.Empty(harness.Requeued);
+    }
+
+    [Fact]
+    public async Task LiveAlertTestOfAPastAlertIsSentAfterTheEventEnded()
+    {
+        using var harness = new Harness();
+        harness.AddNotification(7, 1, 2).IsEnabled = false;
+        harness.Api.Setup(a => a.GetLiveKeywordAlertAsync(42)).ReturnsAsync(new TNO.API.Models.Live.LiveKeywordAlertModel
+        {
+            Id = 42,
+            NotificationId = 7,
+            LiveEventStatus = LiveEventStatus.Ended,
+            LiveEventEndedOn = DateTime.UtcNow.AddDays(-3),
+        });
+
+        await harness.Manager.Handle(LiveTest(new NotificationRequestModel
+        {
+            Destination = NotificationDestination.NotificationService,
+            NotificationId = 7,
+            LiveKeywordAlertId = 42,
+            To = "tester@test.com",
+            IsPreview = true,
+        }));
+
+        Assert.Equal(["tester@test.com"], harness.SentTo);
+        Assert.Empty(harness.Instances);
+    }
 
     private static int Status(Manager manager) => Assert.IsType<JsonResult>(new HealthController(manager).Health()).StatusCode ?? 0;
 

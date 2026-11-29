@@ -1,8 +1,8 @@
-import { FieldArray } from 'formik';
+import { Field, FieldArray } from 'formik';
 import React from 'react';
 import { FaPlus, FaTrash } from 'react-icons/fa';
 
-import { FormikText, ILiveKeywordGroupModel } from '@/shared';
+import { defaultKeywordColor, FormikText, ILiveKeywordGroupModel } from '@/shared';
 import { Action } from '@/subscriber/components/action';
 import { Button } from '@/subscriber/components/button';
 import { FormikForm } from '@/subscriber/components/formik';
@@ -13,12 +13,16 @@ export interface IKeywordGroupFormProps {
   onCancel: () => void;
 }
 
-/** Edit a keyword group's name and keywords; each keyword is its own row. */
+/** Edit a keyword group's name, highlight color and keywords; each keyword is its own row. */
 export const KeywordGroupForm: React.FC<IKeywordGroupFormProps> = ({ group, onSave, onCancel }) => {
   return (
     <FormikForm
       loading={false}
-      initialValues={{ ...group, keywords: group.keywords.length ? group.keywords : [''] }}
+      initialValues={{
+        ...group,
+        color: group.color || defaultKeywordColor,
+        keywords: group.keywords.length ? group.keywords : [''],
+      }}
       validate={(values: ILiveKeywordGroupModel) => {
         const errors: Record<string, string> = {};
         if (!values.name.trim()) errors.name = 'A name is required';
@@ -36,6 +40,13 @@ export const KeywordGroupForm: React.FC<IKeywordGroupFormProps> = ({ group, onSa
       {({ values, errors, isSubmitting }) => (
         <div className="keyword-form">
           <FormikText name="name" label="Group name" required />
+          <div className="color-field">
+            <label htmlFor="keyword-group-color" className="field-label">
+              Highlight color
+            </label>
+            <Field id="keyword-group-color" type="color" name="color" />
+            <span className="hint">Keywords are highlighted in this color in transcripts.</span>
+          </div>
           <label className="field-label">Keywords and phrases</label>
           <p className="hint">
             Any one of them in the transcript sends the alert. Whole words only; capitals, accents

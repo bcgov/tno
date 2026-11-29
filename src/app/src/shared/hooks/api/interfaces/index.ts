@@ -73,6 +73,7 @@ export * from './ILiveEventModel';
 export * from './ILiveKeywordAlertModel';
 export * from './ILiveKeywordGroupModel';
 export * from './ILiveKeywordSubscriberModel';
+export * from './ILiveNotificationTestModel';
 export * from './ILiveSourceKeyModel';
 export * from './ILiveSourceModel';
 export * from './ILiveTranscriptModel';

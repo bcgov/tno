@@ -17,6 +17,11 @@ public class LiveKeywordGroupModel : BaseTypeWithAuditColumnsModel<int>
 
     public string[] Keywords { get; set; } = Array.Empty<string>();
 
+    /// <summary>
+    /// get/set - The color the group's keywords are highlighted with in transcripts, as '#rrggbb'.
+    /// </summary>
+    public string Color { get; set; } = Entities.LiveKeywordGroup.DefaultColor;
+
     public int NotificationId { get; set; }
 
     public IEnumerable<LiveKeywordSubscriberModel> Subscribers { get; set; } = Array.Empty<LiveKeywordSubscriberModel>();
@@ -31,6 +36,7 @@ public class LiveKeywordGroupModel : BaseTypeWithAuditColumnsModel<int>
         this.OwnerName = String.IsNullOrWhiteSpace(entity.Owner?.DisplayName) ? entity.Owner?.Username ?? "" : entity.Owner.DisplayName;
         this.OwnerEmail = entity.Owner?.Email ?? "";
         this.Keywords = entity.Keywords;
+        this.Color = entity.Color;
         this.NotificationId = entity.NotificationId;
         this.Subscribers = entity.Notification?.SubscribersManyToMany.Select(s => new LiveKeywordSubscriberModel(s)).OrderBy(s => s.DisplayName).ToArray()
             ?? Array.Empty<LiveKeywordSubscriberModel>();

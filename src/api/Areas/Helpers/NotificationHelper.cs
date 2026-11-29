@@ -155,5 +155,22 @@ public class NotificationHelper : INotificationHelper
 
         return new NotificationResultModel(subject, body);
     }
+
+    /// <summary>
+    /// Use the Razor templates to generate the output of a live keyword group's notification for the alert.
+    /// </summary>
+    /// <param name="notification"></param>
+    /// <param name="alert"></param>
+    /// <param name="isPreview"></param>
+    /// <returns></returns>
+    public async Task<NotificationResultModel> GenerateLiveAlertAsync(
+        Areas.Services.Models.Notification.NotificationModel notification,
+        TNO.API.Models.Live.LiveKeywordAlertModel alert,
+        bool isPreview = false)
+    {
+        var subject = (await _notificationEngine.GenerateLiveAlertAsync(notification, alert, false, isPreview)).Trim();
+        var body = await _notificationEngine.GenerateLiveAlertAsync(notification, alert, true, isPreview);
+        return new NotificationResultModel(subject, body);
+    }
     #endregion
 }

@@ -54,7 +54,10 @@ public class LiveAlertModel
         this.Excerpt = alert.Excerpt;
         this.MatchedOn = alert.CreatedOn;
         var baseUrl = subscriberAppUrl?.ToString() ?? "/";
-        this.LiveEventUrl = $"{baseUrl.TrimEnd('/')}/live-events/{alert.LiveEventId}";
+        // Sample data for a preview has no event, so it links to the Live Events page.
+        this.LiveEventUrl = alert.LiveEventId > 0
+            ? $"{baseUrl.TrimEnd('/')}/live-events/{alert.LiveEventId}"
+            : $"{baseUrl.TrimEnd('/')}/live-events";
     }
     #endregion
 }

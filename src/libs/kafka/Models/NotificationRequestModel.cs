@@ -32,6 +32,12 @@ public class NotificationRequestModel
     public long? LiveKeywordAlertId { get; set; }
 
     /// <summary>
+    /// get/set - Sample live keyword alert data for a test email of a keyword group's notification ('NotificationId'),
+    /// used instead of 'LiveKeywordAlertId'. Only valid with 'IsPreview' and 'To'.
+    /// </summary>
+    public API.Models.Live.LiveKeywordAlertModel? LiveKeywordAlert { get; set; }
+
+    /// <summary>
     /// get/set - JSON object with data to be passed to the notification template.
     /// </summary>
     public dynamic Data { get; set; } = new { };

@@ -81,4 +81,26 @@ export const NotificationForm = styled(FormPage)`
     font-size: 0.85rem;
     font-style: italic;
   }
+
+  .live-color-value {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    input[type='color'] {
+      width: 3rem;
+      height: 2rem;
+      padding: 0.1rem;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background: #fff;
+      cursor: pointer;
+    }
+  }
+
+  .owner-note {
+    font-size: 0.85rem;
+    color: #6b6b6b;
+    margin: 0.25rem 0 0;
+  }
 `;

@@ -6,6 +6,7 @@ import {
   ILiveEventModel,
   ILiveKeywordAlertModel,
   ILiveKeywordGroupModel,
+  keywordColors,
   LiveEventStatusName,
   Loader,
   MessageTargetKey,
@@ -74,15 +75,12 @@ export const LiveEventView: React.FC = () => {
   hub.useHubEffect(MessageTargetKey.LiveEventUpdated, onEventUpdated);
   hub.useHubEffect(MessageTargetKey.LiveKeywordAlert, onAlert);
 
-  const keywords = React.useMemo(
-    () => groups.filter((g) => g.isEnabled).flatMap((g) => g.keywords),
-    [groups],
-  );
+  const keywords = React.useMemo(() => keywordColors(groups), [groups]);
   const canPlay =
     event?.status === LiveEventStatusName.Live || event?.status === LiveEventStatusName.Ended;
 
   return (
-    <styled.LiveEvents>
+    <styled.LiveEvents className="event-view">
       <PageSection
         header={
           <>

@@ -22,6 +22,17 @@ public class LiveKeywordGroup : BaseType<int>
     public string[] Keywords { get; set; } = Array.Empty<string>();
 
     /// <summary>
+    /// get/set - The color the group's keywords are highlighted with in transcripts, as '#rrggbb'.
+    /// </summary>
+    [Column("color")]
+    public string Color { get; set; } = DefaultColor;
+
+    /// <summary>
+    /// The color a group is given when none is chosen.
+    /// </summary>
+    public const string DefaultColor = "#fcba19";
+
+    /// <summary>
     /// get/set - The notification that delivers this group's alerts.
     /// </summary>
     [Column("notification_id")]

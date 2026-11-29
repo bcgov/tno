@@ -358,8 +358,13 @@ public class NotificationManager : ServiceManager<NotificationOptions>, IService
     private async Task ProcessNotificationAsync(ConsumeResult<string, NotificationRequestModel> result)
     {
         var request = result.Message.Value;
-        if (request.Destination.HasFlag(NotificationDestination.NotificationService) && request.LiveKeywordAlertId.HasValue)
+        if (request.Destination.HasFlag(NotificationDestination.NotificationService) && (request.LiveKeywordAlertId.HasValue || request.LiveKeywordAlert != null))
         {
+            if (request.IsPreview)
+            {
+                await ProcessLiveKeywordAlertTestAsync(request);
+                return;
+            }
             await ProcessLiveKeywordAlertAsync(request);
             return;
         }
@@ -464,6 +469,61 @@ public class NotificationManager : ServiceManager<NotificationOptions>, IService
     /// </summary>
     /// <param name="request"></param>
     /// <returns></returns>
+    /// <summary>
+    /// Send a test email of a live keyword group's notification only to the addresses in 'To', for one of the
+    /// group's alerts or sample data. It is sent even when the event has ended or the group is off, never to the
+    /// group's subscribers, and no notification instance is recorded.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <returns></returns>
+    private async Task ProcessLiveKeywordAlertTestAsync(NotificationRequestModel request)
+    {
+        if (String.IsNullOrWhiteSpace(request.To))
+        {
+            this.Logger.LogWarning("Live keyword alert test not sent, it has no 'To' address.  Notification: {notificationId}", request.NotificationId);
+            return;
+        }
+
+        var alert = request.LiveKeywordAlert
+            ?? (request.LiveKeywordAlertId.HasValue ? await this.Api.GetLiveKeywordAlertAsync(request.LiveKeywordAlertId.Value) : null);
+        if (alert == null)
+        {
+            this.Logger.LogWarning("Live keyword alert test not sent, the alert does not exist.  Alert: {alertId}", request.LiveKeywordAlertId);
+            return;
+        }
+
+        var notificationId = request.NotificationId ?? alert.NotificationId;
+        var notification = await this.Api.GetNotificationAsync(notificationId);
+        if (notification == null || notification.Template == null)
+        {
+            this.Logger.LogWarning("Live keyword alert test not sent, the notification does not exist.  Notification: {notificationId}", notificationId);
+            return;
+        }
+
+        await HandleChesEmailOverrideAsync(request);
+
+        var subject = (await this.NotificationEngine.GenerateLiveAlertAsync(notification, alert, false, true)).Trim();
+        var body = await this.NotificationEngine.GenerateLiveAlertAsync(notification, alert, true, true);
+        var to = request.To.Split(",").Select(v => v.Trim()).Where(v => v.Length > 0);
+        var contexts = new List<EmailContextModel> { new(to, new Dictionary<string, object>(), DateTime.Now) { Tag = notification.Name } };
+        var merge = new EmailMergeModel(this.ChesOptions.From, contexts, subject, body)
+        {
+            Encoding = EmailEncodings.Utf8,
+            BodyType = EmailBodyTypes.Html,
+            Priority = EmailPriorities.Normal,
+        };
+        try
+        {
+            await this.Ches.SendEmailAsync(merge);
+            this.Logger.LogInformation("Live keyword alert test sent to CHES.  Notification: {notificationId}, Recipients: {count}", notification.Id, to.Count());
+        }
+        catch (Exception ex)
+        {
+            // A test is not retried; the person who asked for it can send it again.
+            this.Logger.LogError(ex, "Failed to send live keyword alert test.  Notification: {notificationId}, Recipients: {count}", notification.Id, to.Count());
+        }
+    }
+
     private async Task ProcessLiveKeywordAlertAsync(NotificationRequestModel request)
     {
         var retry = NotificationRetryModel.From((object?)request.Data);

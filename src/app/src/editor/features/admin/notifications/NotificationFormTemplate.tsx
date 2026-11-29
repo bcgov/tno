@@ -61,37 +61,55 @@ export const NotificationFormTemplate = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [basicAlertTemplateId, notificationTemplates]);
 
+  // Every live keyword group uses the template in the 'LiveKeywordAlertTemplateId' setting, which
+  // is compiled against a live alert rather than content.
+  const isLive = !!values.liveKeywordGroup;
+
   return (
     <>
-      <FormikSelect
-        name="templateId"
-        label="Template"
-        tooltip="A template is used to generate the notification output."
-        options={templateOptions}
-        value={
-          templateOptions.filter(
-            (rt) => values.templateId === (rt.value === undefined ? 0 : +rt.value),
-          ) ?? ''
-        }
-        isClearable={false}
-        onChange={(newValue) => {
-          const option = newValue as IOptionItem;
-          const templateId = option.value !== undefined ? +option.value : 0;
-          if (templateId) {
-            const template = notificationTemplates.find((rt) => rt.id === templateId);
-            if (template) {
-              setFieldValue('templateId', template.id);
-              setFieldValue('template', template);
-            }
-          } else {
-            setFieldValue('templateId', defaultNotificationTemplate.id);
-            setFieldValue('template', {
-              ...defaultNotificationTemplate,
-              name: `${values.name}-${Date.now().toString()}`,
-            });
+      {isLive && (
+        <Col className="live-template">
+          <p>
+            <strong>Template: {values.template?.name}</strong>
+          </p>
+          <p>
+            Every live keyword group uses this template. Editing it changes the alerts of every
+            keyword group. <code>@Content</code> is the alert:{' '}
+            <code>EventName, GroupName, Keyword, Excerpt, MatchedOn (UTC), LiveEventUrl</code>.
+          </p>
+        </Col>
+      )}
+      <Show visible={!isLive}>
+        <FormikSelect
+          name="templateId"
+          label="Template"
+          tooltip="A template is used to generate the notification output."
+          options={templateOptions}
+          value={
+            templateOptions.filter(
+              (rt) => values.templateId === (rt.value === undefined ? 0 : +rt.value),
+            ) ?? ''
           }
-        }}
-      />
+          isClearable={false}
+          onChange={(newValue) => {
+            const option = newValue as IOptionItem;
+            const templateId = option.value !== undefined ? +option.value : 0;
+            if (templateId) {
+              const template = notificationTemplates.find((rt) => rt.id === templateId);
+              if (template) {
+                setFieldValue('templateId', template.id);
+                setFieldValue('template', template);
+              }
+            } else {
+              setFieldValue('templateId', defaultNotificationTemplate.id);
+              setFieldValue('template', {
+                ...defaultNotificationTemplate,
+                name: `${values.name}-${Date.now().toString()}`,
+              });
+            }
+          }}
+        />
+      </Show>
       <hr />
       <Checkbox
         name="enableEdit"
@@ -109,15 +127,17 @@ export const NotificationFormTemplate = () => {
           <Col flex="1">
             <p>Editing this template will change all notifications that use this template.</p>
           </Col>
-          <Button
-            variant={ButtonVariant.secondary}
-            onClick={() => {
-              setFieldValue('template.subject', defaultRazorTemplate.subject);
-              setFieldValue('template.body', defaultRazorTemplate.body);
-            }}
-          >
-            Use Default Template
-          </Button>
+          <Show visible={!isLive}>
+            <Button
+              variant={ButtonVariant.secondary}
+              onClick={() => {
+                setFieldValue('template.subject', defaultRazorTemplate.subject);
+                setFieldValue('template.body', defaultRazorTemplate.body);
+              }}
+            >
+              Use Default Template
+            </Button>
+          </Show>
         </Row>
         <Col className="frm-in">
           <label htmlFor="txa-subject">Subject Template</label>

@@ -6,6 +6,8 @@ import { useLiveEvents } from '@/editor/store/hooks';
 import {
   Button,
   ButtonVariant,
+  contrastTextColor,
+  defaultKeywordColor,
   FieldSize,
   ILiveKeywordGroupModel,
   Modal,
@@ -28,6 +30,7 @@ interface IGroupEdit {
   id: number;
   name: string;
   keywords: string;
+  color: string;
 }
 
 /**
@@ -197,6 +200,7 @@ export const LiveKeywordGroups: React.FC = () => {
                             id: group.id,
                             name: group.name,
                             keywords: group.keywords.join('\n'),
+                            color: group.color || defaultKeywordColor,
                           })
                         }
                       />
@@ -214,6 +218,15 @@ export const LiveKeywordGroups: React.FC = () => {
                 </div>
                 {isEditing ? (
                   <div className="group-edit">
+                    <div className="color-field">
+                      <label htmlFor={`group-color-${group.id}`}>Highlight color</label>
+                      <input
+                        id={`group-color-${group.id}`}
+                        type="color"
+                        value={editing.color}
+                        onChange={(e) => setEditing({ ...editing, color: e.target.value })}
+                      />
+                    </div>
                     <label htmlFor={`group-keywords-${group.id}`}>Keywords, one per line</label>
                     <textarea
                       id={`group-keywords-${group.id}`}
@@ -228,6 +241,7 @@ export const LiveKeywordGroups: React.FC = () => {
                             {
                               ...group,
                               name: editing.name.trim(),
+                              color: editing.color,
                               keywords: editing.keywords
                                 .split('\n')
                                 .map((k) => k.trim())
@@ -252,7 +266,14 @@ export const LiveKeywordGroups: React.FC = () => {
                 ) : (
                   <div className="keywords">
                     {group.keywords.map((k) => (
-                      <span key={k} className="keyword">
+                      <span
+                        key={k}
+                        className="keyword"
+                        style={{
+                          background: group.color || defaultKeywordColor,
+                          color: contrastTextColor(group.color || defaultKeywordColor),
+                        }}
+                      >
                         {k}
                       </span>
                     ))}
