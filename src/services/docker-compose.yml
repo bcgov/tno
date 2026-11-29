@@ -664,8 +664,6 @@ services:
     build:
       context: ./src/services/elasticsearch-mcp/
       dockerfile: Dockerfile
-    volumes:
-      - ./src/services/elasticsearch-mcp/config/config.json:/config/config.json:ro
     deploy:
       resources:
         limits:
@@ -684,6 +682,41 @@ services:
       - tno
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/ping || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Gateway in front of elasticsearch-mcp: makes Elastic's server work with Azure AI Foundry's
+  # MCP client and requires an API key. See src/services/elasticsearch-mcp/README.md.
+  elasticsearch-mcp-gateway:
+    image: tno:elasticsearch-mcp-gateway
+    profiles:
+      - all
+      - service
+    restart: "no"
+    container_name: tno-elasticsearch-mcp-gateway
+    build:
+      context: ./src/services/elasticsearch-mcp/gateway/
+      dockerfile: Dockerfile
+    environment:
+      MCP_UPSTREAM: elasticsearch-mcp:8080
+      MCP_API_KEY: ${ELASTICSEARCH_MCP_API_KEY:-}
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 64M
+        reservations:
+          cpus: "0.02"
+          memory: 16M
+    ports:
+      - ${ELASTICSEARCH_MCP_GATEWAY_PORT:-40038}:8081
+    depends_on:
+      - elasticsearch-mcp
+    networks:
+      - tno
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/ping || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3

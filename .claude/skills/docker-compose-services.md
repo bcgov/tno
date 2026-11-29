@@ -40,7 +40,7 @@ Verify with `docker exec tno-<service> printenv <VAR>`.
 - `src/services/docker-compose.yml` — `syndication`, `fileupload`, `image`, `filemonitor`, `content`,
   `contentmigration`, `indexing`, `transcription`, `auto-clipper`, `notification`,
   `reporting`, `folder-collection`, `automation`, `content-analysis`, `ffmpeg`, `scheduler`,
-  `event-handler`, `elasticsearch-mcp`
+  `event-handler`, `elasticsearch-mcp`, `elasticsearch-mcp-gateway`
 
 Regenerate the list rather than trusting this one to stay current:
 
