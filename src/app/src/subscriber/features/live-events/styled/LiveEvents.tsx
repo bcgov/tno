@@ -79,7 +79,6 @@ export const LiveEvents = styled.div`
   .empty,
   .hint {
     color: #6b6b6b;
-    font-size: 0.9rem;
   }
 
   .event-card {
@@ -107,18 +106,15 @@ export const LiveEvents = styled.div`
 
     .event-name {
       font-weight: 600;
-      font-size: 1rem;
     }
   }
 
   .event-description {
-    font-size: 0.9rem;
     color: #444;
     margin-top: 0.25rem;
   }
 
   .status {
-    font-size: 0.85rem;
     color: #555;
 
     &.live {
@@ -153,7 +149,6 @@ export const LiveEvents = styled.div`
     }
 
     .player-status {
-      font-size: 0.85rem;
       color: #6b6b6b;
     }
   }
@@ -166,7 +161,6 @@ export const LiveEvents = styled.div`
       border-left: 4px solid #fcba19;
       padding: 0.4rem 0.75rem;
       margin-bottom: 0.25rem;
-      font-size: 0.9rem;
     }
   }
 
@@ -198,7 +192,6 @@ export const LiveEvents = styled.div`
     .transcript-time {
       flex: 0 0 5.5rem;
       color: #6b6b6b;
-      font-size: 0.8rem;
       padding-top: 0.15rem;
     }
 
@@ -293,7 +286,6 @@ export const LiveEvents = styled.div`
     }
 
     .badge {
-      font-size: 0.75rem;
       border-radius: 0.75rem;
       padding: 0 0.5rem;
       background: #eee;
@@ -313,12 +305,10 @@ export const LiveEvents = styled.div`
         background: #e7eef7;
         border-radius: 0.75rem;
         padding: 0 0.6rem;
-        font-size: 0.85rem;
       }
     }
 
     .group-meta {
-      font-size: 0.8rem;
       color: #6b6b6b;
     }
 
@@ -349,7 +339,6 @@ export const LiveEvents = styled.div`
 
     .error {
       color: #d8292f;
-      font-size: 0.85rem;
     }
 
     .form-actions {
@@ -380,7 +369,6 @@ export const LiveEvents = styled.div`
 
       .email {
         color: #6b6b6b;
-        font-size: 0.85rem;
         margin-left: 0.25rem;
       }
     }
