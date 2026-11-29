@@ -42,6 +42,12 @@ public class AzureAIOptions
     public string? DefaultUserPrompt { get; set; }
 
     /// <summary>
+    /// get/set - Instructions for the subscriber AI chat, replacing the built-in ones (src/libs/ai/Prompts/chat-instructions.md).
+    /// May contain the {today} placeholder. Leave empty to use the built-in instructions.
+    /// </summary>
+    public string? ChatInstructions { get; set; }
+
+    /// <summary>
     /// get/set - Azure Tenant ID
     /// </summary>
     public string? TenantId { get; set; }

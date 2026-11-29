@@ -3,6 +3,20 @@ import React from 'react';
 
 import { defaultEnvelope, ILifecycleToasts, useApi } from '@/shared';
 
+export interface IAIRequestModel {
+  /** The question to ask. */
+  prompt: string;
+  /** The response id of the previous answer, to ask a follow-up question. */
+  previousResponseId?: string;
+}
+
+export interface IAIResponseModel {
+  /** The answer, as HTML. */
+  text: string;
+  /** Send back as the previous response id to continue the conversation. */
+  responseId: string;
+}
+
 export const useApiSubscriberAI = (
   options: {
     lifecycleToasts?: ILifecycleToasts;
@@ -14,11 +28,10 @@ export const useApiSubscriberAI = (
   const api = useApi(options);
 
   return React.useRef({
-    analyze: (prompt: string) => {
-      return api.post<string, AxiosResponse<string>, { prompt: string }>(
+    analyze: (request: IAIRequestModel) => {
+      return api.post<IAIResponseModel, AxiosResponse<IAIResponseModel>, IAIRequestModel>(
         `/subscriber/ai/analyze`,
-        { prompt },
-        { headers: { 'Content-Type': 'application/json' } },
+        request,
       );
     },
   }).current;

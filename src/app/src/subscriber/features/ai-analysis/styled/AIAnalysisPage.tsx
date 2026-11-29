@@ -3,68 +3,96 @@ import styled from 'styled-components';
 import { Col } from '@/shared';
 
 export const AIAnalysisPage = styled(Col)`
-  .two-col {
+  .chat {
     display: flex;
-    flex-direction: row;
+    flex-direction: column;
     gap: 1rem;
     padding: 1rem;
-    flex: 1;
-    align-items: flex-start;
+    height: calc(100vh - 14rem);
+    min-height: 400px;
   }
 
-  .prompt-col {
+  .thread {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
-    flex: 0 0 33.333%;
-    gap: 0.5rem;
-  }
-
-  .response-col {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    gap: 0.5rem;
-  }
-
-  .col-label {
-    font-size: 0.875rem;
-    font-weight: 600;
-    color: ${({ theme }) => theme.css.hPrimaryColor};
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-
-  .prompt-actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 0.25rem;
-  }
-
-  .response-panel {
+    gap: 1rem;
+    padding: 1rem;
     border: 1px solid ${({ theme }) => theme.css.linePrimaryColor};
     border-radius: 4px;
-    padding: 1rem;
-    min-height: 300px;
     background: ${({ theme }) => theme.css.bkWhite};
-    color: ${({ theme }) => theme.css.fPrimaryColor};
-    line-height: 1.6;
+  }
 
-    &.loading {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 1rem;
-      color: ${({ theme }) => theme.css.iconGrayColor};
+  .empty {
+    color: ${({ theme }) => theme.css.iconGrayColor};
+    font-style: italic;
+  }
+
+  .message {
+    max-width: 85%;
+    padding: 0.75rem 1rem;
+    border-radius: 4px;
+    line-height: 1.6;
+    color: ${({ theme }) => theme.css.fPrimaryColor};
+    overflow-wrap: anywhere;
+
+    &.user {
+      align-self: flex-end;
+      white-space: pre-wrap;
+      background: ${({ theme }) => theme.css.bkTertiary};
     }
 
-    &.empty {
+    &.assistant {
+      align-self: flex-start;
+      border: 1px solid ${({ theme }) => theme.css.linePrimaryColor};
+    }
+
+    &.loading {
+      border: none;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
       color: ${({ theme }) => theme.css.iconGrayColor};
-      font-style: italic;
     }
 
     p {
       margin: 0 0 0.5rem;
     }
+
+    table {
+      border-collapse: collapse;
+    }
+
+    th,
+    td {
+      border: 1px solid ${({ theme }) => theme.css.linePrimaryColor};
+      padding: 0.25rem 0.5rem;
+      text-align: left;
+    }
+  }
+
+  .composer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+
+    /* The shared TextArea pads its right side; line it up with the thread and the buttons. */
+    .frm-in {
+      padding-right: 0;
+    }
+
+    textarea {
+      width: 100%;
+      resize: vertical;
+      font-family: inherit;
+    }
+  }
+
+  .composer-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
   }
 `;

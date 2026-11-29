@@ -21,6 +21,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Prompts\chat-instructions.md" LogicalName="TNO.AI.Prompts.chat-instructions.md" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\core\TNO.Core.csproj" />
   </ItemGroup>
 

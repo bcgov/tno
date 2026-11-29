@@ -1,5 +1,6 @@
 using TNO.AI;
 using TNO.AI.Models;
+using TNO.AI.Prompts;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TNO.TemplateEngine.Config;
@@ -56,6 +57,36 @@ public class AIAgentService : IAIAgentService
         };
 
         return await _client.AnalyzeAsync(request, cancellationToken);
+    }
+
+    /// <summary>
+    /// Send a chat message to the Azure AI Foundry agent and return the answer with its response id.
+    /// A new conversation starts with the chat instructions; pass the previous response id to continue one.
+    /// </summary>
+    public async Task<AIAgentChatResponseModel> ChatAsync(
+        string agentName,
+        Uri projectEndpoint,
+        string prompt,
+        string? previousResponseId = null,
+        string? deploymentName = null,
+        CancellationToken cancellationToken = default)
+    {
+        _logger.LogDebug("Sending chat message to Foundry agent '{AgentName}'", agentName);
+
+        var request = new AIAgentChatRequestModel
+        {
+            AgentName = agentName,
+            ProjectEndpoint = projectEndpoint,
+            Prompt = prompt,
+            PreviousResponseId = previousResponseId,
+            Instructions = AIChatInstructions.Build(_options?.ChatInstructions),
+            DeploymentName = deploymentName,
+            TenantId = _options?.TenantId,
+            ClientId = _options?.ClientId,
+            ClientSecret = _options?.ClientSecret,
+        };
+
+        return await _client.ChatAsync(request, cancellationToken);
     }
     #endregion
 }
