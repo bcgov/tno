@@ -515,12 +515,12 @@ public class NotificationManager : ServiceManager<NotificationOptions>, IService
         try
         {
             await this.Ches.SendEmailAsync(merge);
-            this.Logger.LogInformation("Live keyword alert test sent to CHES.  Notification: {notificationId}, Recipients: {count}", notification.Id, to.Count());
+            this.Logger.LogInformation("Live keyword alert test sent to CHES.  Notification: {notificationId}", notification.Id);
         }
         catch (Exception ex)
         {
             // A test is not retried; the person who asked for it can send it again.
-            this.Logger.LogError(ex, "Failed to send live keyword alert test.  Notification: {notificationId}, Recipients: {count}", notification.Id, to.Count());
+            this.Logger.LogError(ex, "Failed to send live keyword alert test.  Notification: {notificationId}", notification.Id);
         }
     }
 
@@ -585,12 +585,12 @@ public class NotificationManager : ServiceManager<NotificationOptions>, IService
             try
             {
                 var response = await this.Ches.SendEmailAsync(merge);
-                this.Logger.LogInformation("Live keyword alert sent to CHES.  Alert: {alertId}, Notification: {notificationId}, Subscriber: {userId}, Recipients: {count}", alert.Id, notification.Id, email.Subscriber?.Id, email.Contexts.Sum(c => c.To.Count()));
+                this.Logger.LogInformation("Live keyword alert sent to CHES.  Alert: {alertId}, Notification: {notificationId}, Subscriber: {userId}", alert.Id, notification.Id, email.Subscriber?.Id);
                 if (!request.IsPreview) await SaveLiveAlertInstanceAsync(notification, alert, email, body, NotificationStatus.Accepted, response);
             }
             catch (Exception ex)
             {
-                this.Logger.LogError(ex, "Failed to send live keyword alert.  Alert: {alertId}, Subscriber: {userId}, Recipients: {count}", alert.Id, email.Subscriber?.Id, email.Contexts.Sum(c => c.To.Count()));
+                this.Logger.LogError(ex, "Failed to send live keyword alert.  Alert: {alertId}, Subscriber: {userId}", alert.Id, email.Subscriber?.Id);
                 failed.Add((email, ex));
             }
         }
