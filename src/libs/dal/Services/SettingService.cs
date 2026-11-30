@@ -30,6 +30,15 @@ public class SettingService : BaseService<Entities.Setting, int>, ISettingServic
             .FirstOrDefault(c => c.Name.ToLower() == name.ToLower());
     }
 
+    public string GetVersionStamp()
+    {
+        var stamp = this.Context.Settings
+            .GroupBy(s => 1)
+            .Select(g => new { Count = g.Count(), UpdatedOn = g.Max(s => s.UpdatedOn) })
+            .FirstOrDefault();
+        return stamp == null ? "0" : $"{stamp.Count}-{stamp.UpdatedOn.Ticks}";
+    }
+
     public Entities.Setting SetValue(string name, string value, string description = "")
     {
         var setting = FindByName(name);

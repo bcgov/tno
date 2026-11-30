@@ -48,14 +48,26 @@ public class ETagCacheTableFilterAttribute : ActionFilterAttribute
         {
             var etag = context.HttpContext.Request.Headers.IfNoneMatch;
             var cache = cacheService.FindById(this.Key);
-            this.Value = cache?.Value;
-            if (cache != null && etag != StringValues.Empty && cache.Value == etag)
+            this.Value = cache != null ? GenerateETag(context.HttpContext, cache.Value) : null;
+            if (this.Value != null && etag != StringValues.Empty && this.Value == etag)
             {
                 context.HttpContext.Response.Headers.ETag = this.Value;
                 context.Result = new StatusCodeResult((int)HttpStatusCode.NotModified);
             }
             base.OnActionExecuting(context);
         }
+    }
+
+    /// <summary>
+    /// Generate the ETag from the cache table value.
+    /// Override to include other version information in the ETag.
+    /// </summary>
+    /// <param name="context"></param>
+    /// <param name="cacheValue">The value of the cache table row.</param>
+    /// <returns>The ETag value.</returns>
+    protected virtual string GenerateETag(HttpContext context, string cacheValue)
+    {
+        return cacheValue;
     }
 
     /// <summary>

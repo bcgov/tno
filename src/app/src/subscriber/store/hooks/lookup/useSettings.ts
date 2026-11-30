@@ -35,7 +35,8 @@ export const useSettings = (validate?: boolean) => {
       const eventOfTheDayReportId = settings.find(
         (s) => s.name === Settings.EventOfTheDayReport,
       )?.value;
-      const topDomainsUrl = settings.find((s) => s.name === Settings.TopDomainsUrl)?.value;
+      const topDomainsSetting = settings.find((s) => s.name === Settings.TopDomainsUrl);
+      const topDomainsUrl = topDomainsSetting?.value;
       storeValues({
         loadingState: 1,
         isReady,
@@ -54,6 +55,7 @@ export const useSettings = (validate?: boolean) => {
           : undefined,
         eventOfTheDayReportId: eventOfTheDayReportId ? +eventOfTheDayReportId : undefined,
         topDomainsUrl: topDomainsUrl ? topDomainsUrl : undefined,
+        topDomainsEnabled: topDomainsSetting?.isEnabled ?? true,
       });
     }
   }, [values.loadingState, isReady, settings, storeValues]);
@@ -98,7 +100,7 @@ export const useSettings = (validate?: boolean) => {
       if (!values.eventOfTheDayReportId)
         toast.error(`Configuration "${Settings.EventOfTheDayReport}" is missing from settings.`);
 
-      if (!values.topDomainsUrl)
+      if (values.topDomainsEnabled && !values.topDomainsUrl)
         toast.error(`Configuration "${Settings.TopDomainsUrl}" is missing from settings.`);
 
       storeLoading(2);
@@ -120,6 +122,7 @@ export const useSettings = (validate?: boolean) => {
     values.eventOfTheDayReportId,
     values.frontPageImageMediaTypeId,
     values.topDomainsUrl,
+    values.topDomainsEnabled,
   ]);
 
   return values;
