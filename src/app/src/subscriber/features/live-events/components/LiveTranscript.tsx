@@ -35,7 +35,11 @@ export const LiveTranscript: React.FC<ILiveTranscriptProps> = ({
       <div
         className="transcript-lines"
         ref={container}
+        role="region"
+        aria-label="Event transcript"
         aria-live={live ? 'polite' : undefined}
+        aria-atomic={false}
+        tabIndex={0}
         onScroll={(e) => {
           const el = e.currentTarget;
           setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
@@ -46,25 +50,51 @@ export const LiveTranscript: React.FC<ILiveTranscriptProps> = ({
             {live ? 'Waiting for the speakers…' : 'There is no transcript for this event.'}
           </div>
         )}
-        {lines.map((line) => (
-          <div key={line.sequence} className="transcript-line">
+
+        {lines.map((line, index) => (
+          <div
+            key={line.sequence}
+            className={`transcript-line${live && index === lines.length - 1 ? ' newest' : ''}`}
+          >
             <span className="transcript-time">{dayjs(line.startedOn).format('h:mm:ss a')}</span>
             <span className="transcript-text">
               <HighlightedText text={line.text} keywords={keywords} />
             </span>
           </div>
         ))}
+
         {interim && (
-          <div className="transcript-line interim">
-            <span className="transcript-time">…</span>
+          <div key={interim.sequence} className="transcript-line interim">
+            <span className="transcript-time interim-state">
+              <span>Listening</span>
+              <span className="listening-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+            </span>
             <span className="transcript-text">{interim.text}</span>
           </div>
         )}
       </div>
-      {live && !follow && (
-        <button className="return-to-live" type="button" onClick={() => setFollow(true)}>
-          Return to live
-        </button>
+
+      {live && (
+        <div className="transcript-actions">
+          {follow && <span className="following-live">Following live</span>}
+          {!follow && (
+            <button
+              className="return-to-live"
+              type="button"
+              aria-label="Return to live transcript"
+              onClick={() => {
+                setFollow(true);
+                container.current?.focus({ preventScroll: true });
+              }}
+            >
+              Return to live
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

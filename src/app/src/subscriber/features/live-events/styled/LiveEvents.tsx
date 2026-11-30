@@ -373,4 +373,213 @@ export const LiveEvents = styled.div`
       }
     }
   }
+
+  &.event-view {
+    > .page-section {
+      border-radius: 12px;
+    }
+
+    .event-heading .status.live {
+      display: inline-block;
+      padding: 0.25rem 0.65rem;
+      border: 1px solid ${(props) => props.theme.css.lineTertiaryColor};
+      border-radius: 999px;
+      background: ${(props) => props.theme.css.highlightSecondary};
+      color: ${(props) => props.theme.css.fPrimaryColor};
+    }
+
+    .event-heading .status.live .dot {
+      background: ${(props) => props.theme.css.fRedColor};
+    }
+
+    .live-player {
+      padding: 0.65rem;
+      border: 1px solid ${(props) => props.theme.css.lineTertiaryColor};
+      border-radius: 12px;
+      background: linear-gradient(
+        135deg,
+        ${(props) => props.theme.css.bkTertiary},
+        ${(props) => props.theme.css.highlightSecondary} 75%
+      );
+
+      audio {
+        display: block;
+      }
+
+      .player-status {
+        margin-top: 0.35rem;
+        color: ${(props) => props.theme.css.iconTertiaryColor};
+      }
+    }
+
+    .keyword-groups .keyword-group {
+      border-color: ${(props) => props.theme.css.lineTertiaryColor};
+      border-radius: 10px;
+    }
+
+    .alerts .alert {
+      border-radius: 8px;
+    }
+
+    .live-transcript {
+      border: 1px solid ${(props) => props.theme.css.lineTertiaryColor};
+      border-radius: 12px;
+      background: ${(props) => props.theme.css.bkWhite};
+      color: ${(props) => props.theme.css.fPrimaryColor};
+
+      .transcript-lines {
+        border: 0;
+        border-radius: inherit;
+        padding: 0.5rem;
+        scrollbar-gutter: stable;
+      }
+
+      .transcript-lines:focus-visible {
+        outline: 2px solid ${(props) => props.theme.css.linkPrimaryColor};
+        outline-offset: -3px;
+      }
+
+      .transcript-line {
+        padding: 0.4rem 0.5rem;
+        border-left: 3px solid transparent;
+        border-radius: 6px;
+      }
+
+      .transcript-line.newest {
+        border-left-color: ${(props) => props.theme.css.linkPrimaryColor};
+        background: ${(props) => props.theme.css.highlightSecondary};
+      }
+
+      .transcript-line.interim {
+        color: ${(props) => props.theme.css.fPrimaryColor};
+        /* Retain the existing italic treatment; avoid low-contrast text. */
+      }
+
+      .transcript-time {
+        padding-top: 0;
+        color: ${(props) => props.theme.css.iconTertiaryColor};
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .transcript-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+
+      .interim-state {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+        color: ${(props) => props.theme.css.linkPrimaryColor};
+        font-style: normal;
+      }
+
+      .listening-dots {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        height: 0.5rem;
+
+        i {
+          width: 4px;
+          height: 4px;
+          border-radius: 50%;
+          background: currentColor;
+        }
+      }
+
+      mark {
+        border-radius: 4px;
+      }
+
+      .transcript-actions {
+        box-sizing: border-box;
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: flex-end;
+        min-height: 3.5rem;
+        padding: 0.35rem 0.65rem;
+        border-top: 1px solid ${(props) => props.theme.css.lineTertiaryColor};
+        border-radius: 0 0 12px 12px;
+        background: ${(props) => props.theme.css.highlightSecondary};
+      }
+
+      .following-live {
+        color: ${(props) => props.theme.css.iconTertiaryColor};
+      }
+
+      .return-to-live {
+        position: static;
+        box-sizing: border-box;
+        min-height: 2.5rem;
+        padding: 0.35rem 0.85rem;
+        border-radius: 999px;
+        font: inherit;
+        font-weight: 600;
+        background: ${(props) => props.theme.css.linkPrimaryColor};
+        color: ${(props) => props.theme.css.fPrimaryInvertColor};
+        box-shadow: ${(props) => props.theme.css.boxShadow};
+
+        &:hover {
+          background: ${(props) => props.theme.css.linkPrimaryHoverColor};
+        }
+
+        &:focus-visible {
+          outline: 2px solid ${(props) => props.theme.css.linkPrimaryColor};
+          outline-offset: 3px;
+        }
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .transcript-line.newest {
+        animation: event-view-line-in 160ms ease-out;
+      }
+
+      .listening-dots i {
+        animation: event-view-listening 1.2s ease-in-out 2;
+      }
+
+      .listening-dots i:nth-child(2) {
+        animation-delay: 120ms;
+      }
+
+      .listening-dots i:nth-child(3) {
+        animation-delay: 240ms;
+      }
+
+      .return-to-live {
+        transition: background-color 140ms ease;
+      }
+
+      .alerts .alert {
+        animation: event-view-line-in 200ms ease-out;
+      }
+    }
+  }
+
+  @keyframes event-view-line-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes event-view-listening {
+    0%,
+    100% {
+      opacity: 0.6;
+      transform: translateY(0);
+    }
+    50% {
+      opacity: 1;
+      transform: translateY(-2px);
+    }
+  }
 `;
