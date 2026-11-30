@@ -102,7 +102,7 @@ public class LookupController : ControllerBase
     [ProducesResponseType(typeof(IEnumerable<LookupModel>), (int)HttpStatusCode.OK)]
     [ProducesResponseType((int)HttpStatusCode.NotModified)]
     [SwaggerOperation(Tags = new[] { "Lookup" })]
-    [ETagCacheTableFilter("lookups")]
+    [ETagLookupFilter("lookups")]
     [ResponseCache(Duration = 5 * 60)]
     public IActionResult FindAllAsync()
     {

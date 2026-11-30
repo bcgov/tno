@@ -14,4 +14,6 @@ export interface ISettingsState {
   excludeSourceIds?: number[];
   eventOfTheDayReportId?: number;
   topDomainsUrl?: string;
+  /** Whether the Top Domains section is shown (the TopDomainsUrl setting is enabled). */
+  topDomainsEnabled?: boolean;
 }
