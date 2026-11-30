@@ -8,6 +8,8 @@ import * as styled from './styled';
 export const TopDomains: React.FC = () => {
   const settings = useSettings();
 
+  if (!settings.topDomainsEnabled) return null;
+
   return (
     <styled.TopDomains>
       <PageSection header="Top Domains">
