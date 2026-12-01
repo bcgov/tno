@@ -149,6 +149,19 @@ Locally there is no S3, Azure Speech key or Mac: live media goes to the `tno-liv
 (`Service__Recognizer=Vosk`), and the `live-ingest-simulator` service (profile `live-simulator`,
 `src/tools/live-ingest`) streams generated speech like the Mac does.
 
+### AI Analysis (subscriber `/ai`)
+
+The chat goes `AIController` → `AIAgentService.ChatAsync`.
+- **OpenShift/prod:** calls the Azure AI Foundry agent `search`, which searches through the Azure
+  `elasticsearch-mcp` Container App (`src/services/elasticsearch-mcp/README.md`).
+- **Locally:** when `Azure__AI__LocalAgent__Url` is set in `src/api/.env` (setup sets it), the API
+  calls the `agent` compose service instead. That is an opencode server using the Azure model and
+  the local `elasticsearch-mcp` → `elastic`.
+
+`agent` is local only (no OpenShift manifests), sits on the private `tno-agent-net` with `api` and
+`elasticsearch-mcp`, publishes no port, and may use only the `elastic_*` search tools. See
+`src/services/agent/README.md`.
+
 ### .NET Configuration Pattern
 
 - `appsettings.json` — production defaults (Kafka: `kafka-broker-0.kafka-headless:9092`)

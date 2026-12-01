@@ -215,6 +215,7 @@ services:
       - tno-live-data:/data/live
     networks:
       - tno
+      - agent
     labels:
       # Watched by the autoheal service: restart this container when its healthcheck fails.
       - autoheal=true

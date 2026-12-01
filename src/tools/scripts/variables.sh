@@ -85,6 +85,22 @@ fi
 export elasticUser=elastic
 
 ######################################################################
+# Local AI agent (opencode) configuration
+######################################################################
+
+export agentPassword=$(read_env OPENCODE_PASSWORD ./src/services/agent/.env)
+if [ -z "$agentPassword" ]
+then
+    agentPassword=$(read_env Azure__AI__LocalAgent__Password ./src/api/.env)
+fi
+if [ -z "$agentPassword" ]
+then
+    echo 'A password for the local AI agent is randomly being generated.'
+    agentPassword=$(random_value)
+    export agentPassword
+fi
+
+######################################################################
 # Asure configuration
 ######################################################################
 

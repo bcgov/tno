@@ -3,13 +3,12 @@ using System.Net;
 using System.Net.Mime;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 using Swashbuckle.AspNetCore.Annotations;
+using TNO.AI;
 using TNO.API.Areas.Subscriber.Models.AI;
 using TNO.API.Models;
 using TNO.Keycloak;
 using TNO.TemplateEngine;
-using TNO.TemplateEngine.Config;
 
 namespace TNO.API.Areas.Subscriber.Controllers;
 
@@ -30,7 +29,6 @@ public partial class AIController : ControllerBase
 {
     #region Variables
     private readonly IAIAgentService _aiAgent;
-    private readonly AzureAIOptions? _azureAI;
     #endregion
 
     #region Constructors
@@ -38,17 +36,15 @@ public partial class AIController : ControllerBase
     /// Creates a new instance of a AIController object, initializes with specified parameters.
     /// </summary>
     /// <param name="aiAgent"></param>
-    /// <param name="azureOptions"></param>
-    public AIController(IAIAgentService aiAgent, IOptions<AzureOptions> azureOptions)
+    public AIController(IAIAgentService aiAgent)
     {
         _aiAgent = aiAgent;
-        _azureAI = azureOptions.Value.AI;
     }
     #endregion
 
     #region Endpoints
     /// <summary>
-    /// Send a prompt to the configured Azure AI Foundry agent and return its answer.
+    /// Send a prompt to the configured chat agent (the local AI agent when one is configured, otherwise the Azure AI Foundry agent) and return its answer.
     /// The answer includes a response id; send it back as the previous response id to ask a follow-up question.
     /// </summary>
     /// <param name="model"></param>
@@ -69,20 +65,11 @@ public partial class AIController : ControllerBase
         if (!string.IsNullOrWhiteSpace(model.PreviousResponseId) && !ResponseIdPattern().IsMatch(model.PreviousResponseId))
             return BadRequest(new ErrorResponseModel("The previous response id is invalid.", ""));
 
-        if (_azureAI?.ProjectEndpoint == null)
-            return BadRequest(new ErrorResponseModel("Azure AI project endpoint is not configured.", ""));
-
-        if (string.IsNullOrWhiteSpace(_azureAI.DefaultAgentName))
-            return BadRequest(new ErrorResponseModel("Azure AI default agent name is not configured.", ""));
-
         try
         {
             var result = await _aiAgent.ChatAsync(
-                agentName: _azureAI.DefaultAgentName,
-                projectEndpoint: _azureAI.ProjectEndpoint,
                 prompt: model.Prompt,
                 previousResponseId: string.IsNullOrWhiteSpace(model.PreviousResponseId) ? null : model.PreviousResponseId,
-                deploymentName: _azureAI.DefaultModelDeploymentName,
                 cancellationToken: cancellationToken);
 
             return new JsonResult(new AIResponseModel { Text = result.Text, ResponseId = result.ResponseId });
@@ -94,7 +81,7 @@ public partial class AIController : ControllerBase
         catch (ClientResultException ex) when (!string.IsNullOrWhiteSpace(model.PreviousResponseId) &&
             ex.Status is (int)HttpStatusCode.NotFound or (int)HttpStatusCode.BadRequest)
         {
-            return BadRequest(new ErrorResponseModel("This conversation can no longer be continued. Start a new conversation.", ""));
+            return BadRequest(new ErrorResponseModel(AIAgentMessages.ConversationExpired, ""));
         }
     }
 

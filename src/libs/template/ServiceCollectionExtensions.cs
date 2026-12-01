@@ -26,6 +26,7 @@ public static class ServiceCollectionExtensions
             .Configure<ChartsOptions>(config.GetSection("Charts"))
             .Configure<TemplateOptions>(config.GetSection("Reporting"))
             .Configure<AzureOptions>(config.GetSection("Azure"))
+            .AddLocalAgentHttpClient()
             .AddScoped<IRazorEngine, RazorEngine>()
             .AddScoped<ITemplateEngine<Models.Notifications.NotificationEngineContentModel>, TemplateEngine<Models.Notifications.NotificationEngineContentModel>>()
             .AddScoped<ITemplateEngine<Models.Notifications.NotificationEngineLiveAlertModel>, TemplateEngine<Models.Notifications.NotificationEngineLiveAlertModel>>()
@@ -36,6 +37,7 @@ public static class ServiceCollectionExtensions
             .AddScoped<INotificationEngine, NotificationEngine>()
             .AddScoped<IReportEngine, ReportEngine>()
             .AddScoped<IAIAgentClient, AIAgentClient>()
+            .AddScoped<ILocalAgentClient, OpenCodeAgentClient>()
             .AddScoped<IAIAgentService, AIAgentService>();
     }
 
@@ -53,6 +55,7 @@ public static class ServiceCollectionExtensions
             .Configure<ChartsOptions>(config.GetSection("Charts"))
             .Configure<TemplateOptions>(config.GetSection("Reporting"))
             .Configure<AzureOptions>(config.GetSection("Azure"))
+            .AddLocalAgentHttpClient()
             .AddSingleton<IRazorEngine, RazorEngine>()
             .AddSingleton<ITemplateEngine<Models.Notifications.NotificationEngineContentModel>, TemplateEngine<Models.Notifications.NotificationEngineContentModel>>()
             .AddSingleton<ITemplateEngine<Models.Notifications.NotificationEngineLiveAlertModel>, TemplateEngine<Models.Notifications.NotificationEngineLiveAlertModel>>()
@@ -63,6 +66,19 @@ public static class ServiceCollectionExtensions
             .AddSingleton<INotificationEngine, NotificationEngine>()
             .AddSingleton<IReportEngine, ReportEngine>()
             .AddSingleton<IAIAgentClient, AIAgentClient>()
+            .AddSingleton<ILocalAgentClient, OpenCodeAgentClient>()
             .AddSingleton<IAIAgentService, AIAgentService>();
+    }
+
+    /// <summary>
+    /// Add the named HttpClient the local AI agent client uses.
+    /// It has no timeout of its own; each chat message has its own deadline.
+    /// </summary>
+    /// <param name="services"></param>
+    /// <returns></returns>
+    private static IServiceCollection AddLocalAgentHttpClient(this IServiceCollection services)
+    {
+        services.AddHttpClient(OpenCodeAgentClient.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan);
+        return services;
     }
 }

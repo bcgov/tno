@@ -86,11 +86,10 @@ The compose services are `elasticsearch-mcp` (port `40039`, the server itself) a
    ```
 
 Foundry runs in Azure and cannot reach `localhost`. To test the whole `/ai` path against the local
-stack, expose the gateway with a temporary tunnel (e.g. `cloudflared tunnel --url
-http://127.0.0.1:40038`), create a temporary `CustomKeys` connection and agent version pointing
-at the tunnel (same shape as [Configure Foundry](#4-configure-foundry)), set
-`Azure__AI__DefaultAgentName` in `src/api/.env` to that agent, and recreate the API
-(`make up n=api`). Delete the temporary agent and connection and restore the `.env` afterwards.
+stack, use the local `agent` service. It is an opencode server that calls the Azure model and
+searches through this local `elasticsearch-mcp` directly; the API uses it when
+`Azure__AI__LocalAgent__Url` is set. See [`../agent/README.md`](../agent/README.md). That path is
+local only: OpenShift keeps the Foundry agent and the Azure deployment below.
 
 ## Configuration
 

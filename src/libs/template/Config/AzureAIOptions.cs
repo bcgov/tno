@@ -61,5 +61,10 @@ public class AzureAIOptions
     /// get/set - The service principal password (this will expire after the configured period of time.  Defaults: 2years)
     /// </summary>
     public string? ClientSecret { get; set; }
+
+    /// <summary>
+    /// get/set - A local AI agent (opencode) for the subscriber AI chat. When its URL is set the chat uses it instead of the Foundry agent.
+    /// </summary>
+    public LocalAgentOptions LocalAgent { get; set; } = new();
     #endregion
 }
