@@ -394,3 +394,44 @@ the PostgreSQL record, if present, with search cleanup queued through the indexe
 requires a saved successful repair for that scan result before allowing deletion of synced
 content; unresolved results still require a fresh orphan check.
 All scan and repair endpoints under `/api/admin/orphaned-content` require Administrator.
+
+
+## Approving TEST images for production
+
+`Auto Deploy` on `master`, and a manual `Deploy All` run targeting `test`, finish
+with **Approve and promote TEST images to PROD**. After every selected TEST
+phase succeeds, the workflow records the running image digests in the
+`tested-release-<run ID>` artifact and lists them in the job summary. Review that
+summary and validate TEST, then use **Review deployments → prod → Approve and
+deploy** in the GitHub Actions run. Reject the deployment to finish without
+promoting it. DEV runs and runs without deployment targets do not request approval.
+
+The repository's GitHub **Settings → Environments → prod** must have at least one
+required reviewer. Restrict its deployment branches to `master`. The workflow
+checks that reviewers are configured and fails closed if the environment is
+missing or unprotected. The workflow token needs `actions: read` for that check.
+Repository/environment credentials must allow the OpenShift token to deploy to
+`9b301c-prod` and the registry credentials to pull images and update PROD tags.
+
+Promotion never rebuilds an image or resolves a mutable TEST tag. It uses the
+saved digests, backs up existing `prod` tags as `prod-backup`, and updates PROD
+workloads with explicit digest references. If TEST ran a database migration,
+PROD runs that same migration image first, using the database config/secret
+references from the PROD API StatefulSet. A migration failure prevents workload
+updates. The API StatefulSet and API Deployment roll out before services and
+frontends; existing replica counts and environment configuration are preserved.
+A failed rollout stops promotion and is reported as a failure; this is not an
+atomic release or an automatic database rollback.
+
+All selected TEST workloads must have ready replicas running one consistent
+digest; a stopped workload or inconsistent replicas cannot be certified and
+block promotion. Existing PROD image tags and workloads must exist. The release
+artifact is retained for 30 days; after expiry, run TEST deployment again instead
+of attempting to promote without its evidence. Rerunning failed jobs reuses the
+same run's artifact and requires PROD approval again.
+
+The TEST workflow concurrency lock remains held while approval is pending and
+through promotion, so later TEST releases queue behind it. Approve, reject, or
+cancel the pending run to allow the next release. PROD promotions also share a
+separate concurrency lock. Other deployment tools must not change TEST or PROD
+while this workflow is releasing.

@@ -18,7 +18,6 @@ import {
   type IPaged,
 } from '@/shared';
 
-import { FilterAISettings } from './FilterAISettings';
 import { useGridBodyHeight } from './hooks';
 import { ListFilter } from './ListFilter';
 import * as styled from './styled';
@@ -89,7 +88,6 @@ export const FilterList: React.FC = () => {
             }}
           />
         </Row>
-        <FilterAISettings />
         <ListFilter
           onSearch={(value) => {
             setPageIndex(0);

@@ -10,25 +10,27 @@ TNO / MMI (Media Monitoring Insights) — a BC Government news aggregation and m
 
 ### Docker (primary dev workflow)
 
+All commands go through the root `do` script (there is no Makefile); `docs/DO.md` is the full reference.
+
 ```bash
-make setup            # Generate .env files and directories (first-time setup)
-make up p=api         # Start a profile: all, api, editor, subscriber, kafka, service, ingest, utility
-make up n=api         # Start a single service
-make refresh n=api    # Stop → remove container+image → rebuild → start a single service
-make down             # Stop and remove all containers (volumes/data are kept)
-make down v=1         # ...and delete the volumes — wipes the database (asks to confirm; y=1 skips)
-make nuke             # Full reset: down v=1 + delete all config
+bash do setup                  # Generate .env files and directories (first-time setup)
+bash do docker up -p api       # Start a profile: all, main, api, editor, subscriber, kafka, service, ingest, utility
+bash do docker up -n api       # Start a single service
+bash do docker refresh -n api  # Stop → remove container → rebuild → start a single service
+bash do docker down            # Stop and remove all containers (volumes/data are kept)
+bash do docker down -v         # ...and delete the volumes — wipes the database (asks to confirm; -y skips)
+bash do docker nuke            # Full reset: down -v + delete all config
 ```
 
-All `make` commands use four compose files together:
+All `bash do docker` stack commands use four compose files together:
 `docker-compose.yml`, `docker-compose.override.yml`, `dependencies/kafka/docker-compose.yml`, `src/services/docker-compose.yml`
 
-#### `n=` is the compose **service** name, never the container name
+#### `-n` is one compose **service** name, never the container name
 
 Containers are named `tno-<service>` (`api` → `tno-api`, `automation` → `tno-automation`), but
-`n=` always takes the **service** name. `make refresh` calls `src/tools/scripts/docker-remove.sh`,
-which prepends the prefix itself (`docker rm -f tno-$1`), so `n=tno-api` looks for a container
-`tno-tno-api` and a compose service `tno-api` — neither exists.
+`-n` always takes the **service** name, and exactly one of them: `-n "editor subscriber"` is
+passed to Compose as a single (nonexistent) service name. Run the command once per service, or
+use `-p` for a profile. Make-style `n=api` arguments are rejected.
 
 List the real service names rather than guessing them:
 
@@ -38,18 +40,14 @@ docker-compose -f docker-compose.yml -f docker-compose.override.yml \
   --profile all config --services | sort
 ```
 
-`up`, `build` and `stop` pass `$(n)` through unquoted, so several services fit in one call —
-`make up n="editor subscriber nginx"`. **`refresh` takes exactly one**: its remove step only
-reads the first name, so the rest are rebuilt without their stale image being dropped.
-
 #### Which containers a change requires you to rebuild
 
 | Changed | Rebuild |
 | --- | --- |
-| `src/services/<name>/` | that service — `make refresh n=<name>` |
-| `src/api/` | `make refresh n=api` |
+| `src/services/<name>/` | that service — `bash do docker refresh -n <name>` |
+| `src/api/` | `bash do docker refresh -n api` |
 | `src/libs/**` (shared) | every container that consumes it — always `api`, plus each service in the change's blast radius. `src/libs/models/Areas/Admin/**` in particular is served to the UIs *by the API*, so an editor-visible change there needs `api` rebuilt, not `editor`. |
-| `src/app/src/`, `src/app/public/`, `src/app/*.html` | **nothing** — the `editor` and `subscriber` containers bind-mount them and Vite hot-reloads. Only a dependency (`package.json`), Dockerfile, or config change (`vite.config.mts`, `src/tools/`) needs `make refresh n=editor` / `n=subscriber`. |
+| `src/app/src/`, `src/app/public/`, `src/app/*.html` | **nothing** — the `editor` and `subscriber` containers bind-mount them and Vite hot-reloads. Only a dependency (`package.json`), Dockerfile, or config change (`vite.config.mts`, `src/tools/`) needs `bash do docker refresh -n editor` / `-n subscriber`. |
 
 Rebuilding `api` takes the whole platform's API down for the duration. The .NET services treat a
 sustained API outage as a critical failure: they log `The service is stopping: 'RequestFailed'`
@@ -60,15 +58,17 @@ assuming it died.
 ### Database
 
 ```bash
-bash do docker db-apply # Apply EF Core migrations in an SDK container
-make db-refresh       # Drop and reinitialize
-make elastic-update   # Apply Elasticsearch migrations (the target is not es-update)
-make kafka-update     # Apply Kafka topic migrations (n=version, r=1 rollback n, d=1 dry run)
+bash do docker db-apply         # Apply EF Core migrations in an SDK container
+bash do docker db-refresh       # Revert all migrations, then apply latest (destroys migrated data)
+bash do docker elastic-update   # Apply Elasticsearch migrations
+bash do docker kafka-update     # Apply Kafka topic migrations (-n version, -r rollback -n, -d dry run)
 ```
 
-`cd openshift && make kafka-update e={dev,test,prod}` applies the same Kafka migrations to an
-OpenShift environment (`oc login` first); partitions, replication factor and per-topic settings are
-in `dependencies/kafka/environments/<environment>.conf`.
+`bash do oc kafka-update -e {dev,test,prod}` applies the same Kafka migrations to an OpenShift
+environment (`oc login` first; `-d` dry run, `-y` skips the confirmation). It runs by hand: no
+GitHub workflow applies Kafka migrations, so run it before deploying a service that needs a new
+topic. The migrations use `ensure_topic`, so re-running them is safe. Partitions, replication
+factor and per-topic settings are in `dependencies/kafka/environments/<environment>.conf`.
 
 `db-apply` and `elastic-update` each build an image and run it as a one-shot container
 **on `tno-net`**, reaching postgres and elasticsearch by their compose service names
@@ -127,11 +127,40 @@ both. See `src/app/README.md`.
 | `src/app/src/subscriber/`  | React subscriber design — report consumption, alerts                                      |
 | `src/app/src/shared/`      | Components, hooks, API clients and types shared by both designs                           |
 | `src/services/{name}/` | ~18 console microservices, each a Kafka consumer/producer                                 |
+| `src/tools/live-ingest/` | Live Events capture script for the Mac Mini, its launchd agent and the local simulator       |
 | `src/libs/dal/`        | EF Core `TNOContext`, all 180+ migrations, entity configs                                 |
 | `src/libs/entities/`   | Domain model entities                                                                     |
 | `src/libs/models/`     | API DTOs / response models                                                                |
 | `src/libs/kafka/`      | `IKafkaListener`, `IKafkaMessenger`, `KafkaHubLifetimeManager`                            |
 | `src/libs/services/`   | Base class for all microservices (Serilog, health checks, service loop)                   |
+
+### Live Events
+
+Live audio (BC Legislature, scrums) streamed by a Mac Mini to `PUT /api/live/ingest/segments/{n}.ts`
+(FFmpeg HLS muxer, `X-Live-Ingest-Key` header — never put the key in a URL, the API logs query
+strings). The API stores each segment in `ILiveMediaStore` and produces it to the `live-audio` topic
+keyed by source; `src/services/live-transcription` (one replica, `MaxThreads: 1`, ordered) transcribes
+it, writes the HLS playlists and saves the recording as content when the event ends. Keyword matches
+create a `live_keyword_alert` (unique per group and event) and a `notify` request with
+`LiveKeywordAlertId`. Plan and decisions: `docs/planning/live-events/README.md`.
+
+Locally there is no S3, Azure Speech key or Mac: live media goes to the `tno-live-data` volume
+(`LiveMedia:FilePath`; S3 only when `LiveMedia:S3:*` is set), speech is recognized offline by Vosk
+(`Service__Recognizer=Vosk`), and the `live-ingest-simulator` service (profile `live-simulator`,
+`src/tools/live-ingest`) streams generated speech like the Mac does.
+
+### AI Analysis (subscriber `/ai`)
+
+The chat goes `AIController` → `AIAgentService.ChatAsync`.
+- **OpenShift/prod:** calls the Azure AI Foundry agent `search`, which searches through the Azure
+  `elasticsearch-mcp` Container App (`src/services/elasticsearch-mcp/README.md`).
+- **Locally:** when `Azure__AI__LocalAgent__Url` is set in `src/api/.env` (setup sets it), the API
+  calls the `agent` compose service instead. That is an opencode server using the Azure model and
+  the local `elasticsearch-mcp` → `elastic`.
+
+`agent` is local only (no OpenShift manifests), sits on the private `tno-agent-net` with `api` and
+`elasticsearch-mcp`, publishes no port, and may use only the `elastic_*` search tools. See
+`src/services/agent/README.md`.
 
 ### .NET Configuration Pattern
 

@@ -110,7 +110,7 @@ export const ReportFormDetails: React.FC = () => {
           placeholder="Enter unique report name"
         />
         <FormikTextArea name="description" label="Description" />
-        <Row alignItems="end">
+        <Row className="field-row" gap="1rem">
           <FormikSelect
             name="ownerId"
             label="Owner"
@@ -144,18 +144,16 @@ export const ReportFormDetails: React.FC = () => {
               }
             }}
           />
-          <Col className="frm-in">
-            <Button
-              variant={ButtonVariant.secondary}
-              onClick={() => {
-                handleReassignOwnership();
-              }}
-            >
-              Apply ownership to filters/folders in report
-            </Button>
-          </Col>
+          <Button
+            variant={ButtonVariant.secondary}
+            onClick={() => {
+              handleReassignOwnership();
+            }}
+          >
+            Apply ownership to filters/folders in report
+          </Button>
         </Row>
-        <Row alignItems="center">
+        <Row className="field-row" gap="1rem">
           <FormikText
             width={FieldSize.Tiny}
             name="sortOrder"
@@ -165,7 +163,7 @@ export const ReportFormDetails: React.FC = () => {
           />
           <FormikCheckbox label="Is Enabled" name="isEnabled" />
         </Row>
-        <Row alignItems="center">
+        <Row className="field-row" gap="1rem">
           <FormikCheckbox label="Is Public" name="isPublic" />
           <p>
             A public report is available for all users. If they subscribe to the report they will
@@ -173,10 +171,10 @@ export const ReportFormDetails: React.FC = () => {
           </p>
         </Row>
         <hr />
-        <Row>
+        <Row gap="1rem">
           <Col>
             <Show visible={!!values.id}>
-              <Row>
+              <Row gap="1rem">
                 <FormikText width={FieldSize.Small} disabled name="updatedBy" label="Updated By" />
                 <FormikDatePicker
                   selectedDate={values.updatedOn ? dayjs(values.updatedOn).toString() : undefined}
@@ -187,7 +185,7 @@ export const ReportFormDetails: React.FC = () => {
                   width={FieldSize.Small}
                 />
               </Row>
-              <Row>
+              <Row gap="1rem">
                 <FormikText width={FieldSize.Small} disabled name="createdBy" label="Created By" />
                 <FormikDatePicker
                   selectedDate={values.createdOn ? dayjs(values.createdOn).toString() : undefined}

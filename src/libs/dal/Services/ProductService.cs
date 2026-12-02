@@ -195,7 +195,8 @@ public class ProductService : BaseService<Product, int>, IProductService
 
     /// <summary>
     /// Find the report for the specified 'id'.
-    /// Also include the user subscriptions to the linked product types.
+    /// Also include direct subscriptions to the linked product, even without a product association.
+    /// When subscriptions are included the combined result is always detached from change tracking.
     /// </summary>
     /// <param name="id"></param>
     /// <param name="includeSubscriptions"></param>
@@ -205,7 +206,9 @@ public class ProductService : BaseService<Product, int>, IProductService
     {
         IQueryable<Product> query = this.Context.Products;
 
-        if (asNoTracking)
+        // The combined subscription list contains virtual product links for direct subscribers.
+        // Keep this read model detached so a read cannot insert those links.
+        if (asNoTracking || includeSubscriptions)
             query = query.AsNoTracking();
 
         var product = query
@@ -217,32 +220,51 @@ public class ProductService : BaseService<Product, int>, IProductService
             // Fetch the user subscriptions for this product.
             if (product.ProductType == ProductType.Report)
             {
-                var userSubscriptions = this.Context.UserReports.AsNoTracking()
+                var userSubscriptions = this.Context.UserReports.AsNoTracking().Include(s => s.User)
                     .Where(ur => ur.ReportId == product.TargetProductId).ToArray();
-                product.SubscribersManyToMany.ForEach(ps =>
+                foreach (var subscription in userSubscriptions)
                 {
-                    var subscriptions = userSubscriptions.Where(s => s.UserId == ps.UserId);
-                    ps.User!.ReportSubscriptionsManyToMany.AddRange(subscriptions);
-                });
+                    var subscriber = product.SubscribersManyToMany.FirstOrDefault(s => s.UserId == subscription.UserId);
+                    if (subscriber == null)
+                    {
+                        subscriber = new UserProduct(subscription.User!, product);
+                        product.SubscribersManyToMany.Add(subscriber);
+                    }
+                    subscriber.User!.ReportSubscriptionsManyToMany.Clear();
+                    subscriber.User.ReportSubscriptionsManyToMany.Add(subscription);
+                }
             }
             else if (product.ProductType == ProductType.Notification)
             {
-                var userSubscriptions = this.Context.UserNotifications.AsNoTracking()
+                var userSubscriptions = this.Context.UserNotifications.AsNoTracking().Include(s => s.User)
                     .Where(ur => ur.NotificationId == product.TargetProductId).ToArray();
-                product.SubscribersManyToMany.ForEach(ps =>
+                foreach (var subscription in userSubscriptions)
                 {
-                    var subscriptions = userSubscriptions.Where(s => s.UserId == ps.UserId);
-                    ps.User!.NotificationSubscriptionsManyToMany.AddRange(subscriptions);
-                });
+                    var subscriber = product.SubscribersManyToMany.FirstOrDefault(s => s.UserId == subscription.UserId);
+                    if (subscriber == null)
+                    {
+                        subscriber = new UserProduct(subscription.User!, product);
+                        product.SubscribersManyToMany.Add(subscriber);
+                    }
+                    subscriber.User!.NotificationSubscriptionsManyToMany.Clear();
+                    subscriber.User.NotificationSubscriptionsManyToMany.Add(subscription);
+                }
             }
             else if (product.ProductType == ProductType.EveningOverview)
             {
-                var userSubscriptions = this.Context.UserAVOverviews.AsNoTracking().ToArray();
-                product.SubscribersManyToMany.ForEach(ps =>
+                var userSubscriptions = this.Context.UserAVOverviews.AsNoTracking().Include(s => s.User)
+                    .Where(ur => (int)ur.TemplateType == product.TargetProductId).ToArray();
+                foreach (var subscription in userSubscriptions)
                 {
-                    var subscriptions = userSubscriptions.Where(s => s.UserId == ps.UserId);
-                    ps.User!.AVOverviewSubscriptionsManyToMany.AddRange(subscriptions);
-                });
+                    var subscriber = product.SubscribersManyToMany.FirstOrDefault(s => s.UserId == subscription.UserId);
+                    if (subscriber == null)
+                    {
+                        subscriber = new UserProduct(subscription.User!, product);
+                        product.SubscribersManyToMany.Add(subscriber);
+                    }
+                    subscriber.User!.AVOverviewSubscriptionsManyToMany.Clear();
+                    subscriber.User.AVOverviewSubscriptionsManyToMany.Add(subscription);
+                }
             }
         }
 
@@ -262,6 +284,27 @@ public class ProductService : BaseService<Product, int>, IProductService
             .OrderBy(r => r.SortOrder).ThenBy(r => r.Name).ToArray();
     }
 
+    private bool HasTargetSubscribers(Product product) => product.ProductType switch
+    {
+        ProductType.Report => this.Context.UserReports.Any(s => s.ReportId == product.TargetProductId),
+        ProductType.Notification => this.Context.UserNotifications.Any(s => s.NotificationId == product.TargetProductId),
+        ProductType.EveningOverview => this.Context.UserAVOverviews.Any(s => (int)s.TemplateType == product.TargetProductId),
+        _ => false,
+    };
+
+    private void ValidateTarget(Product product)
+    {
+        var exists = product.ProductType switch
+        {
+            ProductType.Report => this.Context.Reports.Any(r => r.Id == product.TargetProductId),
+            ProductType.Notification => this.Context.Notifications.Any(n => n.Id == product.TargetProductId),
+            ProductType.EveningOverview => this.Context.AVOverviewTemplates.Any(t => (int)t.TemplateType == product.TargetProductId),
+            _ => false,
+        };
+        if (!exists)
+            throw new BadRequestException("Select an existing Target Product for the selected Product Type.");
+    }
+
     /// <summary>
     /// Add the new report to the database.
     /// Add subscribers to the report.
@@ -270,6 +313,7 @@ public class ProductService : BaseService<Product, int>, IProductService
     /// <returns></returns>
     public override Product Add(Product entity)
     {
+        ValidateTarget(entity);
         this.Context.AddRange(entity.SubscribersManyToMany);
 
         // Add subscriptions to the product if required.
@@ -354,6 +398,12 @@ public class ProductService : BaseService<Product, int>, IProductService
     /// <exception cref="NoContentException"></exception>
     public override Product Update(Product entity)
     {
+        var original = this.Context.Products.AsNoTracking().FirstOrDefault(p => p.Id == entity.Id)
+            ?? throw new NoContentException("Product does not exist");
+        if ((original.ProductType != entity.ProductType || original.TargetProductId != entity.TargetProductId) &&
+            (this.Context.UserProducts.Any(p => p.ProductId == entity.Id) || HasTargetSubscribers(original)))
+            throw new BadRequestException("Product Type and Target Product cannot be changed once subscribers have been added. Create a new product instead.");
+        ValidateTarget(entity);
         // Add/Update/Delete subscribers.
         var originalSubscribers = this.Context.UserProducts.Where(up => up.ProductId == entity.Id).ToArray();
         originalSubscribers.Except(entity.SubscribersManyToMany).ForEach(s =>

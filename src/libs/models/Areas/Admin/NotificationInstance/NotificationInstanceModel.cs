@@ -28,7 +28,12 @@ public class NotificationInstanceModel : AuditColumnsModel
     /// <summary>
     /// get - Foreign key to the content related to the notification.
     /// </summary>
-    public long ContentId { get; set; }
+    public long? ContentId { get; set; }
+
+    /// <summary>
+    /// get/set - The live keyword alert this notification was sent for.
+    /// </summary>
+    public long? LiveKeywordAlertId { get; set; }
 
     /// <summary>
     /// get/set - Foreign key to user who owns this notification.
@@ -77,6 +82,7 @@ public class NotificationInstanceModel : AuditColumnsModel
         this.Id = entity.Id;
         this.NotificationId = entity.NotificationId;
         this.ContentId = entity.ContentId;
+        this.LiveKeywordAlertId = entity.LiveKeywordAlertId;
         this.OwnerId = entity.OwnerId;
         this.Response = JsonSerializer.Deserialize<Dictionary<string, object>>(entity.Response, options) ?? new Dictionary<string, object>();
         this.Subject = entity.Subject;
@@ -108,6 +114,7 @@ public class NotificationInstanceModel : AuditColumnsModel
         var entity = new Entities.NotificationInstance(model.NotificationId, model.ContentId, model.OwnerId)
         {
             Id = model.Id,
+            LiveKeywordAlertId = model.LiveKeywordAlertId,
             Response = JsonSerializer.SerializeToDocument(model.Response),
             Subject = model.Subject,
             Body = model.Body,

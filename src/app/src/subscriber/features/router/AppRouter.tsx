@@ -9,6 +9,7 @@ import { FilterMediaLanding } from '@/subscriber/features/filter-media';
 import { Help } from '@/subscriber/features/help';
 import { Impersonation } from '@/subscriber/features/impersonation';
 import { Landing } from '@/subscriber/features/landing';
+import { LiveEventsLanding, LiveEventView } from '@/subscriber/features/live-events';
 import { Login } from '@/subscriber/features/login';
 import { MyColleaguesLanding } from '@/subscriber/features/my-colleagues';
 import { FolderLanding } from '@/subscriber/features/my-folders';
@@ -137,6 +138,18 @@ export const AppRouter: React.FC = () => {
           path="/folders/:action?/:id?"
           element={
             <PrivateRoute claims={Claim.subscriber} element={<FolderLanding />}></PrivateRoute>
+          }
+        />
+        <Route
+          path="/live-events"
+          element={
+            <PrivateRoute claims={Claim.subscriber} element={<LiveEventsLanding />}></PrivateRoute>
+          }
+        />
+        <Route
+          path="/live-events/:id"
+          element={
+            <PrivateRoute claims={Claim.subscriber} element={<LiveEventView />}></PrivateRoute>
           }
         />
         <Route

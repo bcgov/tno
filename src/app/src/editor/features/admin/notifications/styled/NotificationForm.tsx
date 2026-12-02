@@ -1,8 +1,11 @@
 import styled from 'styled-components';
 
 import { FormPage } from '@/editor/components/formpage';
+import { subscriberPageLayout } from '@/editor/components/formpage/subscriberPageLayout';
 
 export const NotificationForm = styled(FormPage)`
+  ${subscriberPageLayout}
+
   display: flex;
   flex-direction: column;
 
@@ -72,13 +75,39 @@ export const NotificationForm = styled(FormPage)`
     margin-bottom: 1rem;
   }
 
-  .checkbox-filter {
-    margin-left: 0.1em;
-    margin-right: 1em;
-  }
-
   .distribution {
     font-size: 0.85rem;
     font-style: italic;
+  }
+
+  .live-color-value {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+
+    input[type='color'] {
+      width: 3rem;
+      height: 2rem;
+      padding: 0.1rem;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      background: #fff;
+      cursor: pointer;
+    }
+  }
+
+  .owner-note {
+    font-size: 0.85rem;
+    color: #6b6b6b;
+    margin: 0.25rem 0 0;
+  }
+
+  .preview-failure {
+    color: #d8292f;
+
+    pre {
+      white-space: pre-wrap;
+      font-size: 0.85rem;
+    }
   }
 `;

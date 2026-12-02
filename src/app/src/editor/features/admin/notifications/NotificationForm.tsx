@@ -24,6 +24,8 @@ import {
 } from '@/shared';
 
 import { defaultNotification, defaultNotificationTemplate } from './constants';
+import { LiveNotificationDetails } from './LiveNotificationDetails';
+import { LiveNotificationPreview } from './LiveNotificationPreview';
 import { NotificationFilterForm } from './NotificationFilterForm';
 import { NotificationFormDetails } from './NotificationFormDetails';
 import { NotificationFormPreview } from './NotificationFormPreview';
@@ -89,120 +91,134 @@ const NotificationForm: React.FC = () => {
   );
 
   return (
-    <styled.NotificationForm>
-      <IconButton
-        iconType="back"
-        label="Back to Notifications"
-        className="back-button"
-        onClick={() => {
-          navigate('/admin/Notifications');
-        }}
-      />
-      <FormikForm
-        initialValues={Notification}
-        onSubmit={(values, { setSubmitting }) => {
-          handleSubmit(values);
-          setSubmitting(false);
-        }}
-      >
-        {({ isSubmitting, values, setFieldValue }) => (
-          <Tabs
-            tabs={
-              <>
-                <Tab
-                  label="Notification"
+    <styled.NotificationForm
+      className={active === 'subscribers' ? 'subscribers-active' : undefined}
+    >
+      <FormikForm initialValues={Notification} onSubmit={handleSubmit}>
+        {({ isSubmitting, values }) => {
+          // A live keyword group's notification has no content filter.
+          const isLive = !!values.liveKeywordGroup;
+          return (
+            <>
+              <Row className="form-actions" gap="1rem" alignItems="center">
+                {' '}
+                <IconButton
+                  iconType="back"
+                  label="Back to Notifications"
+                  className="back-button"
                   onClick={() => {
-                    setActive('Notification');
+                    navigate('/admin/Notifications');
                   }}
-                  active={active === 'Notification'}
                 />
-                <Tab
-                  label="Template"
-                  onClick={() => {
-                    setActive('template');
-                  }}
-                  active={active === 'template'}
-                />
-                <Tab
-                  label="Filter"
-                  onClick={() => {
-                    setActive('filter');
-                  }}
-                  active={active === 'filter'}
-                />
-                <Tab
-                  label="Test Filter"
-                  onClick={() => {
-                    setActive('test');
-                  }}
-                  active={active === 'test'}
-                />
-                <Tab
-                  label="Preview"
-                  onClick={() => {
-                    setActive('preview');
-                  }}
-                  active={active === 'preview'}
-                />
-                <Tab
-                  label="Subscribers"
-                  onClick={() => {
-                    setActive('subscribers');
-                  }}
-                  active={active === 'subscribers'}
-                />
-              </>
-            }
-          >
-            <div className="form-container">
-              <Show visible={active === 'Notification'}>
-                <NotificationFormDetails />
-              </Show>
-              <Show visible={active === 'template'}>
-                <NotificationFormTemplate />
-              </Show>
-              <Show visible={active === 'filter'}>
-                <NotificationFilterForm />
-              </Show>
-              <Show visible={active === 'test'}>
-                <NotificationFormTestFilter />
-              </Show>
-              <Show visible={active === 'preview'}>
-                <NotificationFormPreview />
-              </Show>
-              <Show visible={active === 'subscribers'}>
-                <NotificationSubscribersForm />
-              </Show>
-              <Row justifyContent="center" className="form-inputs">
-                <Button type="submit" disabled={isSubmitting}>
-                  Save
-                </Button>
-                <Show visible={!!values.id}>
-                  <Button onClick={toggle} variant={ButtonVariant.danger} disabled={isSubmitting}>
-                    Delete
+                <Row className="form-action-buttons" gap="1rem" justifyContent="flex-end">
+                  <Button type="submit" disabled={isSubmitting}>
+                    Save
                   </Button>
-                </Show>
+                  <Show visible={!!values.id}>
+                    <Button onClick={toggle} variant={ButtonVariant.danger} disabled={isSubmitting}>
+                      Delete
+                    </Button>
+                  </Show>
+                </Row>
               </Row>
-              <Modal
-                headerText="Confirm Removal"
-                body="Are you sure you wish to remove this notification?"
-                isShowing={isShowing}
-                hide={toggle}
-                type="delete"
-                confirmText="Yes, Remove It"
-                onConfirm={async () => {
-                  try {
-                    await deleteNotification(Notification);
-                    toast.success(`${Notification.name} has successfully been deleted.`);
-                    navigate('/admin/notifications');
-                  } finally {
-                    toggle();
-                  }
-                }}
-              />
-            </div>
-          </Tabs>
-        )}
+              <Tabs
+                tabs={
+                  <>
+                    <Tab
+                      label="Notification"
+                      onClick={() => {
+                        setActive('Notification');
+                      }}
+                      active={active === 'Notification'}
+                    />
+                    <Tab
+                      label="Template"
+                      onClick={() => {
+                        setActive('template');
+                      }}
+                      active={active === 'template'}
+                    />
+                    {!isLive && (
+                      <>
+                        <Tab
+                          label="Filter"
+                          onClick={() => {
+                            setActive('filter');
+                          }}
+                          active={active === 'filter'}
+                        />
+                        <Tab
+                          label="Test Filter"
+                          onClick={() => {
+                            setActive('test');
+                          }}
+                          active={active === 'test'}
+                        />
+                      </>
+                    )}
+                    <Tab
+                      label="Preview"
+                      onClick={() => {
+                        setActive('preview');
+                      }}
+                      active={active === 'preview'}
+                    />
+                    <Tab
+                      label="Subscribers"
+                      onClick={() => {
+                        setActive('subscribers');
+                      }}
+                      active={active === 'subscribers'}
+                    />
+                  </>
+                }
+              >
+                <div className="form-container">
+                  <Show visible={active === 'Notification'}>
+                    {isLive ? <LiveNotificationDetails /> : <NotificationFormDetails />}
+                  </Show>
+                  <Show visible={active === 'template'}>
+                    <NotificationFormTemplate />
+                  </Show>
+                  <Show visible={!isLive && active === 'filter'}>
+                    <NotificationFilterForm />
+                  </Show>
+                  <Show visible={!isLive && active === 'test'}>
+                    <NotificationFormTestFilter />
+                  </Show>
+                  <Show visible={active === 'preview'}>
+                    {isLive ? <LiveNotificationPreview /> : <NotificationFormPreview />}
+                  </Show>
+                  <Show visible={active === 'subscribers'}>
+                    <NotificationSubscribersForm key={values.id} />
+                  </Show>
+
+                  <Modal
+                    headerText="Confirm Removal"
+                    body={
+                      isLive
+                        ? `Are you sure you wish to remove this notification? This deletes the keyword group "${values.liveKeywordGroup?.name}" and nobody will receive its alerts any more.`
+                        : 'Are you sure you wish to remove this notification?'
+                    }
+                    isShowing={isShowing}
+                    hide={toggle}
+                    type="delete"
+                    confirmText="Yes, Remove It"
+                    onConfirm={async () => {
+                      try {
+                        await deleteNotification(Notification);
+                        toast.success(`${Notification.name} has successfully been deleted.`);
+                        navigate('/admin/notifications');
+                      } finally {
+                        toggle();
+                      }
+                    }}
+                  />
+                </div>
+              </Tabs>
+            </>
+          );
+        }}
       </FormikForm>
     </styled.NotificationForm>
   );

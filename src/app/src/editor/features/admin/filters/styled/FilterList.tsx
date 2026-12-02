@@ -2,14 +2,60 @@ import styled from 'styled-components';
 
 export const FilterList = styled.div`
   display: flex;
+  width: 100%;
+  container-type: inline-size;
 
-  /* Aligned by the global .field-row rule (index.scss); no offsets on individual controls. */
   .filter-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     padding: 0.5rem;
     background-color: #f5f5f5;
 
-    button {
-      background-color: white;
+    > .frm-in:first-child {
+      justify-self: center;
+    }
+
+    > span {
+      grid-column: 1 / -1;
+      justify-self: end;
+    }
+  }
+
+  .filter-bar > .frm-in:has(.filter-ai-model) {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-self: end;
+    gap: 1rem;
+    width: 40rem;
+    max-width: 100%;
+
+    > label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      flex: 0 0 auto;
+      white-space: nowrap;
+      margin: 0;
+    }
+
+    > div:first-of-type {
+      flex: 1 1 10rem;
+      min-width: 0;
+    }
+  }
+
+  @container (min-width: 82rem) {
+    .filter-bar {
+      grid-template-columns: minmax(0, 1fr) 24rem minmax(0, 1fr);
+
+      > .frm-in:first-child {
+        grid-column: 2;
+      }
+
+      > .frm-in:has(.filter-ai-model) {
+        grid-column: 3;
+      }
     }
   }
 

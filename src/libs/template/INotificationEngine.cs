@@ -30,4 +30,13 @@ public interface INotificationEngine
         ContentModel content,
         string? uploadPath = null,
         bool isPreview = false);
+
+    /// <summary>
+    /// Generate the subject or body of a live keyword alert notification.
+    /// </summary>
+    Task<string> GenerateLiveAlertAsync(
+        API.Areas.Services.Models.Notification.NotificationModel notification,
+        API.Models.Live.LiveKeywordAlertModel alert,
+        bool body,
+        bool isPreview = false);
 }

@@ -223,6 +223,13 @@ Azure__AI__DefaultAgentName=
 Azure__AI__DefaultSystemPrompt=\"You are a report writer.  Review the report data and generate summaries and analysis.  The report data is JSON, each section groups related content and contains an array of story records. The `content.text` property contains the story information.  The output generated must be in simple HTML that works within Outlook email client.  Place all the output in a <div>\{output\}</div>.\"
 Azure__AI__DefaultUserPrompt=\"Create an executive summary of the report data.  Do not start the response with a heading.  The summary should be the first paragraph.  If the output includes a breakdown of related stories, use the heading \"Topics\".  Do not state your intention, simply summarize the data.\"
 
+# Local AI agent (src/services/agent): the subscriber AI chat uses it instead of the Foundry agent.
+# Comment out Azure__AI__LocalAgent__Url to use the Foundry agent (Azure__AI__DefaultAgentName).
+Azure__AI__LocalAgent__Url=http://agent:4096
+Azure__AI__LocalAgent__Password=$agentPassword
+Azure__AI__LocalAgent__AgentName=mmi-search
+Azure__AI__LocalAgent__TimeoutSeconds=180
+
 ################################################
 # Only required when running in devcontainer for debugging.
 ################################################
@@ -496,6 +503,42 @@ CHES__EmailAuthorized=true
 
 Kafka__BootstrapServers=broker:29092" >> ./src/services/transcription/.env
     echo "./src/services/transcription/.env created"
+fi
+
+## Live Transcription Service
+if test -f "./src/services/live-transcription/.env"; then
+    echo "./src/services/live-transcription/.env exists"
+else
+echo \
+"ASPNETCORE_ENVIRONMENT=Development
+ASPNETCORE_URLS=http://+:8081
+
+Auth__Keycloak__Authority=http://keycloak:8080
+Auth__Keycloak__Audience=mmi-service-account
+Auth__Keycloak__Secret={YOU WILL NEED TO GET THIS FROM KEYCLOAK}
+Auth__OIDC__Token=/realms/mmi/protocol/openid-connect/token
+
+Service__ApiUrl=http://api:8080/api
+
+# Locally there is no Azure Speech key, so speech is recognized offline by Vosk (model in the image).
+# To use Azure Speech set Service__Recognizer=Azure and a key.
+Service__Recognizer=Vosk
+# Service__AzureCognitiveServicesKey={ENTER A VALID AZURE KEY}
+# Service__AzureRegion=canadacentral
+
+# Locally there is no S3; audio segments are stored in the shared volume (LiveMedia__FilePath).
+# In OpenShift set LiveMedia__S3__BucketName, __ServiceUrl, __AccessKey and __SecretKey (in the API too).
+LiveMedia__FilePath=/data/live
+
+CHES__AuthUrl=https://dev.loginproxy.gov.bc.ca/auth/realms/comsvcauth/protocol/openid-connect/token
+CHES__HostUri=https://ches-dev.api.gov.bc.ca/api/v1
+CHES__Username={YOU WILL NEED TO GET THIS FROM CHES}
+CHES__Password={YOU WILL NEED TO GET THIS FROM CHES}
+CHES__EmailAuthorized=true
+# CHES__OverrideTo=
+
+Kafka__BootstrapServers=broker:29092" >> ./src/services/live-transcription/.env
+    echo "./src/services/live-transcription/.env created"
 fi
 
 ## Auto Clipper Service
@@ -853,6 +896,38 @@ CHES__OverrideTo={CHANGE THIS TO YOUR EMAIL ADDRESS}" >> ./src/services/fileuplo
 fi
 
 
+## Elasticsearch MCP server
+if test -f "./src/services/elasticsearch-mcp/.env"; then
+    echo "./src/services/elasticsearch-mcp/.env exists"
+else
+echo \
+"# Local Elasticsearch (the elastic container), with the local elastic superuser.
+ES_URL=http://elastic:9200
+ES_USERNAME=$elasticUser
+ES_PASSWORD=$password
+
+MCP_TRANSPORT=http
+MCP_PORT=8080" >> ./src/services/elasticsearch-mcp/.env
+    echo "./src/services/elasticsearch-mcp/.env created"
+fi
+
+## Local AI agent (opencode)
+if test -f "./src/services/agent/.env"; then
+    echo "./src/services/agent/.env exists"
+else
+echo \
+"# opencode server Basic auth (user opencode). The API sends it as Azure__AI__LocalAgent__Password.
+OPENCODE_PASSWORD=$agentPassword
+
+# Azure AI Foundry model (OpenAI v1 endpoint) and its key (the same key as Azure__AI__ApiKey).
+AGENT_PROVIDER_BASE_URL=https://mmi-ai-foundry-east-us-2.services.ai.azure.com/openai/v1
+AGENT_PROVIDER_API_KEY={API KEY}
+AGENT_MODEL=gpt-5.6-sol
+
+# The local elasticsearch-mcp, reached on the agent network.
+AGENT_MCP_URL=http://elasticsearch-mcp:8080/mcp" >> ./src/services/agent/.env
+    echo "./src/services/agent/.env created"
+fi
 
 ###########################################################################
 # .NET Tools

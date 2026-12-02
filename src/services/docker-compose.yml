@@ -284,6 +284,62 @@ services:
       retries: 3
       start_period: 30s
 
+  live-transcription:
+    image: tno:live-transcription
+    profiles:
+      - all
+      - service
+    restart: "no"
+    container_name: tno-live-transcription
+    build:
+      context: ./
+      dockerfile: src/services/live-transcription/Dockerfile
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 750M
+        reservations:
+          cpus: "0.05"
+          memory: 100M
+    env_file:
+      - src/services/live-transcription/.env
+    ports:
+      - ${LIVE_TRANSCRIPTION_PORT:-40044}:8081
+    depends_on:
+      - api
+      - broker
+    networks:
+      - tno
+    volumes:
+      - tno-api-data:/data
+      - tno-live-data:/data/live
+    healthcheck:
+      test: curl -s -f http://localhost:8081/health || exit 1
+      interval: 1m
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # Simulates the Mac Mini capture station: streams a generated speech sample to the Live Events ingest endpoint.
+  # Set LIVE_INGEST_KEY in src/tools/live-ingest/simulator/.env to a live source's ingest key.
+  live-ingest-simulator:
+    image: tno:live-ingest-simulator
+    profiles:
+      - live-simulator
+    restart: "no"
+    container_name: tno-live-ingest-simulator
+    build:
+      context: ./src/tools/live-ingest
+      dockerfile: simulator/Dockerfile
+    env_file:
+      - path: src/tools/live-ingest/simulator/.env
+        required: false
+    environment:
+      LIVE_INGEST_URL: ${LIVE_INGEST_URL:-http://nginx:80/api/live/ingest}
+    networks:
+      - tno
+
   auto-clipper:
     image: tno:auto-clipper
     profiles:
@@ -608,8 +664,6 @@ services:
     build:
       context: ./src/services/elasticsearch-mcp/
       dockerfile: Dockerfile
-    volumes:
-      - ./src/services/elasticsearch-mcp/config/config.json:/config/config.json:ro
     deploy:
       resources:
         limits:
@@ -626,8 +680,105 @@ services:
       - elastic
     networks:
       - tno
+      - agent
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/ping || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
+
+  # Gateway in front of elasticsearch-mcp: makes Elastic's server work with Azure AI Foundry's
+  # MCP client and requires an API key. See src/services/elasticsearch-mcp/README.md.
+  elasticsearch-mcp-gateway:
+    image: tno:elasticsearch-mcp-gateway
+    profiles:
+      - all
+      - service
+    restart: "no"
+    container_name: tno-elasticsearch-mcp-gateway
+    build:
+      context: ./src/services/elasticsearch-mcp/gateway/
+      dockerfile: Dockerfile
+    environment:
+      MCP_UPSTREAM: elasticsearch-mcp:8080
+      MCP_API_KEY: ${ELASTICSEARCH_MCP_API_KEY:-}
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 64M
+        reservations:
+          cpus: "0.02"
+          memory: 16M
+    ports:
+      - ${ELASTICSEARCH_MCP_GATEWAY_PORT:-40038}:8081
+    depends_on:
+      - elasticsearch-mcp
+    networks:
+      - tno
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/ping || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # Local-only AI agent (opencode) for the subscriber AI Analysis chat: the Azure Foundry model with
+  # the local elasticsearch-mcp. Its HTTP API can run shell commands, so it is on the `agent`
+  # network only (shared with api and elasticsearch-mcp) and publishes no port.
+  # See src/services/agent/README.md.
+  agent:
+    image: tno:agent
+    profiles:
+      - all
+      - service
+    restart: "no"
+    container_name: tno-agent
+    build:
+      context: ./src/services/agent/
+      dockerfile: Dockerfile
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1G
+        reservations:
+          cpus: "0.05"
+          memory: 100M
+    env_file:
+      - ./src/services/agent/.env
+    expose:
+      - "4096"
+    read_only: true
+    # No security_opt no-new-privileges: on snap Docker it makes every exec fail with "operation
+    # not permitted". The image runs as uid 10001 with every capability dropped and has no
+    # setuid or setgid files, so there is no privilege to gain.
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /home/opencode:uid=10001,gid=10001,mode=0700,size=256m
+      - /tmp
+    # service_started, not service_healthy: the elasticsearch-mcp healthcheck fails in the current
+    # image (its curl needs a newer glibc than the base image has). opencode connects to the MCP
+    # server lazily and the API reconnects it, so started is enough.
+    depends_on:
+      elasticsearch-mcp:
+        condition: service_started
+    networks:
+      - agent
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q -O /dev/null --header \"Authorization: Basic $$(printf 'opencode:%s' \"$$OPENCODE_PASSWORD\" | base64 -w0)\" http://127.0.0.1:4096/api/info || exit 1",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+####################### Networks Definition #######################
+networks:
+  # Not internal: the agent needs egress to the Azure Foundry model.
+  agent:
+    name: tno-agent-net
+    driver: bridge

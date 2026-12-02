@@ -342,8 +342,9 @@ public class NotificationService : BaseService<Notification, int>, INotification
                 && statuses.Contains(ni.Status)
                 && ni.SentOn != null
                 && (dateOffset == null || ni.SentOn >= dateOffset)
-                && (settings.StartDate == null | ni.SentOn >= settings.StartDate))
-                .Select(ni => ni.ContentId).Distinct().ToArray();
+                && (settings.StartDate == null | ni.SentOn >= settings.StartDate)
+                && ni.ContentId != null)
+                .Select(ni => ni.ContentId!.Value).Distinct().ToArray();
 
             // Only apply the incremental "since last run" narrowing when the setting holds a valid
             // date. An empty or malformed value (e.g. cleared to reset the pointer) is treated as

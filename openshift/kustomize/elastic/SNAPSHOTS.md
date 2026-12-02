@@ -67,7 +67,7 @@ Namespace quota on 2026-11-01: `netapp-file-backup` 39 / 256 Gi with 3 / 5 PVCs 
 ### Local
 
 ```bash
-make refresh n=elastic                                          # rebuild with the snapshot volume and path.repo
+bash do docker refresh -n elastic                               # rebuild with the snapshot volume and path.repo
 openshift/kustomize/elastic/scripts/snapshots.sh --local setup  # register, verify, create the nightly policy
 ```
 
@@ -151,7 +151,7 @@ Treat this as an option, not a requirement.
 
 | Symptom                                                                 | Cause and fix                                                                                     |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `setup`: `repository_verification_exception … access_denied_exception` | Elasticsearch cannot write to the mount. Check with `oc exec … elastic-0 -c elastic -- sh -c 'id; ls -ld /usr/share/elasticsearch/snapshots; touch /usr/share/elasticsearch/snapshots/x && rm /usr/share/elasticsearch/snapshots/x'`. For NFS the directory must be writable by the pod's UID or GID 0; ask the platform team for group 0 write if needed. Locally, recreate the volume after `make refresh n=elastic`. |
+| `setup`: `repository_verification_exception … access_denied_exception` | Elasticsearch cannot write to the mount. Check with `oc exec … elastic-0 -c elastic -- sh -c 'id; ls -ld /usr/share/elasticsearch/snapshots; touch /usr/share/elasticsearch/snapshots/x && rm /usr/share/elasticsearch/snapshots/x'`. For NFS the directory must be writable by the pod's UID or GID 0; ask the platform team for group 0 write if needed. Locally, recreate the volume after `bash do docker refresh -n elastic`. |
 | `setup`: `path.repo` / `location … doesn't match any of the locations` | The pod has not restarted since the component was applied. Run `rolling-update.sh run`.         |
 | Snapshot `PARTIAL` or `FAILED`                                          | `$S status <name>` and `GET _snapshot/snapshots/<name>`. Usually a red index or a full volume.  |
 | A VolumeSnapshot's `status.creationTime` is years old although it was just created | Seen on `data-elastic-0` while it had a 2023 VolumeSnapshot (`data-elastic-0-snapshot`, deleted 2026-11-06); the new one appeared to resolve to that old snapshot. Do not rely on it. Delete any stale snapshot and take a new one, or rely on the Elasticsearch snapshot and the other nodes' volumes (every index has two replicas). |

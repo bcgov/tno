@@ -20,6 +20,8 @@ public class NotificationEngine : INotificationEngine
     /// </summary>
     protected ITemplateEngine<NotificationEngineContentModel> NotificationEngineContent { get; }
 
+    protected ITemplateEngine<NotificationEngineLiveAlertModel> NotificationEngineLiveAlert { get; }
+
     /// <summary>
     /// get - HTTP client.
     /// </summary>
@@ -46,11 +48,13 @@ public class NotificationEngine : INotificationEngine
     /// <param name="logger"></param>
     public NotificationEngine(
         ITemplateEngine<NotificationEngineContentModel> notificationEngineContent,
+        ITemplateEngine<NotificationEngineLiveAlertModel> notificationEngineLiveAlert,
         IHttpRequestClient httpClient,
         IOptions<TemplateOptions> templateOptions,
         ILogger<NotificationEngine> logger)
     {
         this.NotificationEngineContent = notificationEngineContent;
+        this.NotificationEngineLiveAlert = notificationEngineLiveAlert;
         this.HttpClient = httpClient;
         this.TemplateOptions = templateOptions.Value;
         this.Logger = logger;
@@ -126,6 +130,38 @@ public class NotificationEngine : INotificationEngine
         });
 
         return body;
+    }
+
+    /// <summary>
+    /// Generate the subject or body of a live keyword alert notification.
+    /// </summary>
+    /// <param name="notification">The keyword group's notification, with its template.</param>
+    /// <param name="alert">The alert.</param>
+    /// <param name="body">Whether to generate the body, otherwise the subject.</param>
+    /// <param name="isPreview"></param>
+    /// <returns></returns>
+    public async Task<string> GenerateLiveAlertAsync(
+        API.Areas.Services.Models.Notification.NotificationModel notification,
+        API.Models.Live.LiveKeywordAlertModel alert,
+        bool body,
+        bool isPreview = false)
+    {
+        if (notification.Template == null) throw new InvalidOperationException("Notification template is missing from model");
+
+        // Compiled live templates are cached apart from content templates, because they are compiled against another model.
+        var part = body ? "body" : "subject";
+        var key = (isPreview ? "PREVIEW" : "FINAL") + $"-live-notification-template-{notification.Template.Id}-{part}";
+        var template = this.NotificationEngineLiveAlert.GetOrAddTemplateInMemory(key, body ? notification.Template.Body : notification.Template.Subject)
+            ?? throw new InvalidOperationException("Template does not exist");
+
+        var model = new NotificationEngineLiveAlertModel(new LiveAlertModel(alert, this.TemplateOptions.SubscriberAppUrl));
+        return await template.RunAsync(instance =>
+        {
+            instance.Model = model;
+            instance.Content = model.Content;
+            instance.SubscriberAppUrl = this.TemplateOptions.SubscriberAppUrl;
+            instance.ViewContentUrl = this.TemplateOptions.ViewContentUrl;
+        });
     }
     #endregion
 }

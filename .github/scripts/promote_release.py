@@ -1,0 +1,193 @@
+"""Capture verified TEST digests and promote them without rebuilding or reading TEST tags."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+REGISTRY = "bcgov-c4awhwfpcremdbga.azurecr.io"
+TEST = "9b301c-test"
+PROD = "9b301c-prod"
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, text=True, capture_output=True, **kwargs).stdout.strip()
+
+
+def get(namespace, resource, *args):
+    return json.loads(run("oc", "get", resource, "-n", namespace, *args, "-o", "json"))
+
+
+def repository(image):
+    return image.split("@", 1)[0].split(":", 1)[0]
+
+
+def digest_image(image, expected_repository):
+    image = re.sub(r"^[a-z-]+://", "", image)
+    if not re.fullmatch(re.escape(expected_repository) + r"@sha256:[0-9a-f]{64}", image):
+        raise ValueError(f"Expected immutable {expected_repository} image, got {image!r}")
+    return image
+
+
+def container_for(workload, repo):
+    matches = [c for c in workload["spec"]["template"]["spec"]["containers"]
+               if repository(c["image"]) == repo]
+    if len(matches) != 1:
+        raise ValueError(f"Expected exactly one container using {repo}")
+    return matches[0]
+
+
+def running_image(workload, pods, repo):
+    container = container_for(workload, repo)
+    replicas = workload["spec"].get("replicas", 1)
+    if replicas < 1:
+        raise ValueError("Cannot certify an image in TEST with no running replicas")
+    images = []
+    for pod in pods:
+        if pod["metadata"].get("deletionTimestamp"):
+            continue
+        statuses = [c for c in pod.get("status", {}).get("containerStatuses", [])
+                    if c["name"] == container["name"]]
+        if len(statuses) != 1 or not statuses[0].get("ready"):
+            raise ValueError("TEST has an unready container")
+        images.append(digest_image(statuses[0]["imageID"], repo))
+    if len(images) != replicas or len(set(images)) != 1:
+        raise ValueError("TEST replicas do not all run the same image digest")
+    return images[0]
+
+
+def capture():
+    targets = []
+    if os.environ["DEPLOY_API"] == "true":
+        targets += [("statefulset", "api", "api"), ("deployment", "api-services", "api")]
+    for item in json.loads(os.environ["SERVICE_MATRIX"])["include"]:
+        targets.append(("deployment", item["deployment"], item["name"]))
+    for item in json.loads(os.environ["FRONTEND_MATRIX"])["include"]:
+        targets.append(("deployment", item["deployment"], "app"))
+    entries = []
+    for kind, name, image_name in targets:
+        resource = f"{kind}/{name}"
+        workload = get(TEST, resource)
+        labels = workload["spec"]["selector"]["matchLabels"]
+        if not labels or workload["spec"]["selector"].get("matchExpressions"):
+            raise ValueError(f"Unsupported selector for {resource}")
+        selector = ",".join(f"{key}={value}" for key, value in labels.items())
+        pods = get(TEST, "pods", "-l", selector)["items"]
+        image = running_image(workload, pods, f"{REGISTRY}/{image_name}")
+        entries.append({"kind": kind, "name": name, "image": image})
+    migration = os.environ.get("MIGRATION_IMAGE", "")
+    if os.environ["RUN_MIGRATION"] == "true":
+        digest_image(migration, f"{REGISTRY}/db-migration")
+    elif migration:
+        raise ValueError("Unexpected migration image")
+    # One repository must never promote conflicting digests (e.g. the two API workloads).
+    images = {}
+    for entry in entries:
+        repo = repository(entry["image"])
+        if repo in images and images[repo] != entry["image"]:
+            raise ValueError(f"TEST workloads disagree about {repo}")
+        images[repo] = entry["image"]
+    manifest = {"sha": os.environ["GITHUB_SHA"], "run_id": os.environ["GITHUB_RUN_ID"],
+                "workloads": entries, "migration": migration}
+    Path("release.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+        summary.write("## TEST release ready for PROD approval\n\n")
+        summary.write(f"Commit: `{manifest['sha']}`\n\n| Workload | Tested image |\n|---|---|\n")
+        for entry in entries:
+            summary.write(f"| {entry['kind']}/{entry['name']} | `{entry['image']}` |\n")
+        if migration:
+            summary.write(f"| Database migration | `{migration}` |\n")
+
+
+def migration_pod(image, api):
+    source = container_for(api, f"{REGISTRY}/api")
+    required = {"ConnectionStrings__TNO", "DB_POSTGRES_USERNAME", "DB_POSTGRES_PASSWORD"}
+    env = [e for e in source.get("env", []) if e["name"] in required]
+    if {e["name"] for e in env} != required or any("valueFrom" not in e for e in env):
+        raise ValueError("PROD API must provide database configuration through config/secret references")
+    return {"apiVersion": "v1", "kind": "Pod", "metadata": {"name": "db-migration", "namespace": PROD},
+            "spec": {"restartPolicy": "Never", "imagePullSecrets": [{"name": "acr-secret"}],
+                     "containers": [{"name": "db-migration", "image": image, "env": env,
+                                     "resources": {"requests": {"memory": "2Gi", "cpu": "500m"},
+                                                   "limits": {"memory": "4Gi", "cpu": "1000m"}}}]}}
+
+
+def migrate(pod):
+    run("oc", "delete", "pod/db-migration", "-n", PROD, "--ignore-not-found=true", "--wait=true")
+    run("oc", "create", "-f", "-", input=json.dumps(pod))
+    deadline = time.monotonic() + 600
+    while time.monotonic() < deadline:
+        phase = get(PROD, "pod/db-migration")["status"].get("phase")
+        if phase in {"Succeeded", "Failed"}:
+            print(run("oc", "logs", "pod/db-migration", "-n", PROD))
+            if phase == "Failed":
+                raise ValueError("PROD database migration failed; workloads were not changed")
+            return
+        time.sleep(5)
+    raise ValueError("PROD database migration timed out; workloads were not changed")
+
+
+def promote(manifest):
+    if manifest["sha"] != os.environ["GITHUB_SHA"] or manifest["run_id"] != os.environ["GITHUB_RUN_ID"]:
+        raise ValueError("Release artifact does not belong to this workflow run")
+    # Preflight every workload and image before changing PROD.
+    planned = []
+    images = set()
+    for entry in manifest["workloads"]:
+        if entry["kind"] not in {"deployment", "statefulset"} or not re.fullmatch(r"[a-z0-9-]+", entry["name"]):
+            raise ValueError("Invalid workload in release artifact")
+        repo = repository(entry["image"])
+        if not repo.startswith(REGISTRY + "/"):
+            raise ValueError("Unexpected registry")
+        digest_image(entry["image"], repo)
+        workload = get(PROD, f"{entry['kind']}/{entry['name']}")
+        container = container_for(workload, repo)["name"]
+        planned.append((entry, container))
+        images.add(entry["image"])
+    pod = None
+    if manifest["migration"]:
+        image = digest_image(manifest["migration"], f"{REGISTRY}/db-migration")
+        pod = migration_pod(image, get(PROD, "statefulset/api"))
+        images.add(image)
+    for image in sorted(images):
+        run("docker", "buildx", "imagetools", "inspect", image)
+    # Preserve the existing PROD tag for manual rollback. Missing current tags fail closed.
+    for image in sorted(images):
+        repo = repository(image)
+        run("docker", "buildx", "imagetools", "create", "--tag", f"{repo}:prod-backup", f"{repo}:prod")
+    if pod:
+        migrate(pod)
+    for image in sorted(images):
+        run("docker", "buildx", "imagetools", "create", "--tag", f"{repository(image)}:prod", image)
+    # Capture orders the API StatefulSet, API Deployment, services, then frontends.
+    for entry, container in planned:
+        print(f"Promoting {entry['kind']}/{entry['name']} to {entry['image']}", flush=True)
+        subprocess.run(["bash", "openshift/scripts/release/rollout.sh", PROD,
+                        entry["kind"], entry["name"], "1200s", entry["image"], container], check=True)
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+        summary.write(f"## PROD promotion completed\n\nDeployed TEST release `{manifest['sha']}` by digest.\n")
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1] == "capture":
+            capture()
+        elif sys.argv[1] == "promote":
+            promote(json.loads(Path("release.json").read_text()))
+        elif sys.argv[1] == "migration-image":
+            pod = get(os.environ["NAMESPACE"], "pod/db-migration")
+            if pod["status"]["phase"] != "Succeeded":
+                raise ValueError("Migration has not succeeded")
+            status = next(c for c in pod["status"]["containerStatuses"] if c["name"] == "db-migration")
+            image = digest_image(status["imageID"], f"{REGISTRY}/db-migration")
+            with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                output.write(f"image={image}\n")
+        else:
+            raise ValueError("Unknown command")
+    except (ValueError, subprocess.CalledProcessError) as error:
+        print(str(error), file=sys.stderr)
+        if isinstance(error, subprocess.CalledProcessError):
+            print(error.stderr or "", file=sys.stderr)
+        sys.exit(1)

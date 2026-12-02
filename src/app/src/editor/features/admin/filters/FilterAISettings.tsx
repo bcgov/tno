@@ -2,7 +2,7 @@ import React from 'react';
 import { toast } from 'react-toastify';
 
 import { useLLMs, useSettings } from '@/editor/store/hooks/admin';
-import { OptionItem, Row, Select, type ISettingModel } from '@/shared';
+import { OptionItem, Select, type ISettingModel } from '@/shared';
 
 import { type ILLMConnectionModel } from '../llms/interfaces';
 import { FilterAILlmSettingName } from './constants';
@@ -65,12 +65,13 @@ export const FilterAISettings: React.FC = () => {
   };
 
   return (
-    <Row className="filter-ai-settings" alignItems="center" gap="1rem">
+    <>
       <Select
         name="filterAILlmId"
+        className="filter-ai-model"
         label="AI model for filter prompts"
         tooltip="The model that generates filters from prompts and answers questions in the filter workbench, here and in the subscriber app's advanced search."
-        width="40ch"
+        width="100%"
         options={options}
         value={options.find((o) => o.value === selectedId) ?? ''}
         isDisabled={isSaving}
@@ -84,6 +85,6 @@ export const FilterAISettings: React.FC = () => {
           reliable results.
         </span>
       )}
-    </Row>
+    </>
   );
 };

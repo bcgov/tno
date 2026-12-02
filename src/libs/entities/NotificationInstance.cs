@@ -39,12 +39,23 @@ public class NotificationInstance : AuditColumns
     /// get - Foreign key to the content related to the notification.
     /// </summary>
     [Column("content_id")]
-    public long ContentId { get; set; }
+    public long? ContentId { get; set; }
 
     /// <summary>
     /// get - The content this notification is related to.
     /// </summary>
     public virtual Content? Content { get; }
+
+    /// <summary>
+    /// get/set - The live keyword alert this notification was sent for (instead of content).
+    /// </summary>
+    [Column("live_keyword_alert_id")]
+    public long? LiveKeywordAlertId { get; set; }
+
+    /// <summary>
+    /// get/set - The live keyword alert this notification was sent for.
+    /// </summary>
+    public virtual LiveKeywordAlert? LiveKeywordAlert { get; set; }
 
     /// <summary>
     /// get/set - The date and time the notification was sent on.
@@ -106,7 +117,7 @@ public class NotificationInstance : AuditColumns
     /// <param name="notificationId"></param>
     /// <param name="contentId"></param>
     /// <param name="ownerId"></param>
-    public NotificationInstance(int notificationId, long contentId, int? ownerId = null)
+    public NotificationInstance(int notificationId, long? contentId, int? ownerId = null)
     {
         this.NotificationId = notificationId;
         this.ContentId = contentId;

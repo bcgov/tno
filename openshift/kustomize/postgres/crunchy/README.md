@@ -39,7 +39,6 @@ Artifactory Image Tags here - [JFrog Registry](https://artifacts.developer.gov.b
 Turn everything off in the environment.
 
 ```bash
-cd openshift
 bash do oc stop -e dev
 ```
 

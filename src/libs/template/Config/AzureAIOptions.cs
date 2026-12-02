@@ -42,6 +42,12 @@ public class AzureAIOptions
     public string? DefaultUserPrompt { get; set; }
 
     /// <summary>
+    /// get/set - Instructions for the subscriber AI chat, replacing the built-in ones (src/libs/ai/Prompts/chat-instructions.md).
+    /// May contain the {today} placeholder. Leave empty to use the built-in instructions.
+    /// </summary>
+    public string? ChatInstructions { get; set; }
+
+    /// <summary>
     /// get/set - Azure Tenant ID
     /// </summary>
     public string? TenantId { get; set; }
@@ -55,5 +61,10 @@ public class AzureAIOptions
     /// get/set - The service principal password (this will expire after the configured period of time.  Defaults: 2years)
     /// </summary>
     public string? ClientSecret { get; set; }
+
+    /// <summary>
+    /// get/set - A local AI agent (opencode) for the subscriber AI chat. When its URL is set the chat uses it instead of the Foundry agent.
+    /// </summary>
+    public LocalAgentOptions LocalAgent { get; set; } = new();
     #endregion
 }

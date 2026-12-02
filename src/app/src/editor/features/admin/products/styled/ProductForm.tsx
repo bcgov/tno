@@ -1,8 +1,11 @@
 import styled from 'styled-components';
 
 import { FormPage } from '@/editor/components/formpage';
+import { subscriberPageLayout } from '@/editor/components/formpage/subscriberPageLayout';
 
 export const ProductForm = styled(FormPage)`
+  ${subscriberPageLayout}
+
   display: flex;
   flex-direction: column;
 
@@ -19,10 +22,5 @@ export const ProductForm = styled(FormPage)`
     padding: 0 0.5rem;
     border-radius: 0.5rem;
     background: ${(props) => props.theme.css.lightAccentColor};
-  }
-
-  .checkbox-filter {
-    margin-left: 0.1em;
-    margin-right: 1em;
   }
 `;

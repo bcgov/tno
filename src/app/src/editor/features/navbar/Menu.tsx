@@ -19,6 +19,7 @@ import {
   FaMoon,
   FaNewspaper,
   FaSun,
+  FaTowerBroadcast,
   FaUsers,
 } from 'react-icons/fa6';
 import { Link } from 'react-router';
@@ -57,6 +58,9 @@ export const Menu: React.FC = () => {
                 <NavDropdown.Divider />
                 <NavDropdown.Item as={Link} to="/transcriptions">
                   <FaFeather /> Transcript Queue
+                </NavDropdown.Item>
+                <NavDropdown.Item as={Link} to="/live-events">
+                  <FaTowerBroadcast /> Live Events
                 </NavDropdown.Item>
               </NavDropdown>
               <NavDropdown title="Report Building" id="basic-nav-dropdown">
@@ -122,6 +126,9 @@ export const Menu: React.FC = () => {
                 <NavDropdown.Item as={Link} to="/admin/media-types">
                   Media Types
                 </NavDropdown.Item>
+                <NavDropdown.Item as={Link} to="/admin/live-sources">
+                  Live Sources
+                </NavDropdown.Item>
                 <NavDropdown.Item as={Link} to="/admin/contributors">
                   Columnist & Pundits
                 </NavDropdown.Item>
@@ -156,6 +163,9 @@ export const Menu: React.FC = () => {
                 </NavDropdown.Item>
               </MenuDropdown>
               <MenuDropdown title="System Settings" claim={Claim.administrator}>
+                <NavDropdown.Item as={Link} to="/features">
+                  <FaCogs /> Features
+                </NavDropdown.Item>
                 <NavDropdown.Item as={Link} to="/admin/users">
                   <FaUsers /> Manage Users
                 </NavDropdown.Item>

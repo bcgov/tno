@@ -34,9 +34,13 @@ const PrivateRoute = lazy(async () => await import('@/editor/features/router/Pri
 const TranscriptionList = lazy(
   async () => await import('@/editor/features/work-orders/transcription/TranscriptionList'),
 );
+const LiveEventForm = lazy(async () => await import('@/editor/features/live-events/LiveEventForm'));
+const LiveEventList = lazy(async () => await import('@/editor/features/live-events/LiveEventList'));
 const EventOfTheDayList = lazy(
   async () => await import('@/editor/features/admin/event-of-the-day/EventOfTheDayList'),
 );
+
+const FeaturesPage = lazy(async () => await import('@/editor/features/features/FeaturesPage'));
 
 export interface IAppRouter {
   name: string;
@@ -65,6 +69,10 @@ export const AppRouter: React.FC<IAppRouter> = ({ name }) => {
       <Routes>
         <Route path="/" element={<DefaultLayout name={name} />}>
           <Route path="/" element={<Navigate to="/contents" />} />
+          <Route
+            path="features"
+            element={<PrivateRoute claims={Claim.administrator} element={<FeaturesPage />} />}
+          />
           <Route path="login" element={<Login />} />
           <Route path="welcome" element={<AccessRequest />} />
           <Route path="access/request" element={<AccessRequest />} />
@@ -140,6 +148,14 @@ export const AppRouter: React.FC<IAppRouter> = ({ name }) => {
           />
           <Route path="clips" element={<RequestClip />} />
           <Route path="transcriptions" element={<TranscriptionList />} />
+          <Route
+            path="live-events"
+            element={<PrivateRoute claims={Claim.editor} element={<LiveEventList />} />}
+          />
+          <Route
+            path="live-events/:id"
+            element={<PrivateRoute claims={Claim.editor} element={<LiveEventForm />} />}
+          />
 
           {/* Temporary redirect for unauthenticated users accessing report instances */}
           <Route path="report/instances/:id/view" element={<ReportInstancesRedirect />} />

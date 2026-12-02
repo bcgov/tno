@@ -18,7 +18,7 @@ export const columns: Array<ITableHookColumn<ISettingModel>> = [
     accessor: 'value',
     width: 2,
     hAlign: 'center',
-    cell: (cell) => cell.original.value,
+    cell: (cell) => <CellEllipsis title={cell.original.value}>{cell.original.value}</CellEllipsis>,
   },
   {
     label: 'Enabled',

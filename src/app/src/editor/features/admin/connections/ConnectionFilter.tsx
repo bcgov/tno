@@ -1,6 +1,7 @@
 import React from 'react';
 
-import { IconButton, Row, Text } from '@/shared';
+import { ClearableFilterText } from '@/editor/components/formpage/ClearableFilterText';
+import { Row } from '@/shared';
 
 interface IAdminFilterProps {
   onFilterChange: (value: string) => void;
@@ -14,8 +15,8 @@ interface IAdminFilterProps {
 export const ConnectionFilter: React.FC<IAdminFilterProps> = ({ onFilterChange }) => {
   const [filter, setFilter] = React.useState<string>('');
   return (
-    <Row className="filter-bar" justifyContent="center">
-      <Text
+    <Row className="filter-bar field-row" gap="1rem" justifyContent="center">
+      <ClearableFilterText
         onChange={(e) => {
           setFilter(e.target.value);
           onFilterChange(e.target.value);
@@ -23,10 +24,8 @@ export const ConnectionFilter: React.FC<IAdminFilterProps> = ({ onFilterChange }
         placeholder="Search by keyword"
         name="search"
         value={filter}
-      />
-      <IconButton
-        iconType="reset"
-        onClick={() => {
+        onSearch={() => onFilterChange(filter)}
+        onClear={() => {
           setFilter('');
           onFilterChange('');
         }}

@@ -40,14 +40,6 @@ export const ProductSubscribersForm = () => {
   }, [filter]);
 
   React.useEffect(() => {
-    findUsers({}).catch(() => {
-      // Handled already.
-    });
-    // Fetch users on initial load only.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  React.useEffect(() => {
     // Merge users with subscribers to this product.
     setSubscribers(
       users.items.map<IUserProductModel>((user) => {
@@ -75,7 +67,7 @@ export const ProductSubscribersForm = () => {
   }, [users, values.id, values.subscribers]);
 
   return (
-    <styled.ProductSubscribersForm>
+    <styled.ProductSubscribersForm className="subscribers-panel">
       <ProductFilter
         filter={filter}
         productId={values.id}

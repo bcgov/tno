@@ -4,11 +4,11 @@ import {
   CellEllipsis,
   Checkbox,
   EmailSendToName,
-  FormikSelect,
   getEnumStringOptions,
   Grid,
   ProductRequestStatusName,
   ReportDistributionFormatName,
+  Select,
   SortDirection,
   type IProductModel,
   type IUserFilter,
@@ -31,7 +31,7 @@ export const ProductReportSubscribersForm: React.FC<IProductReportSubscribersFor
   total,
   setFilter,
 }) => {
-  const { values, setFieldValue } = useFormikContext<IProductModel>();
+  const { values, setFieldValue, isSubmitting } = useFormikContext<IProductModel>();
   const formatOptions = getEnumStringOptions(ReportDistributionFormatName);
   const sendToOptions = getEnumStringOptions(EmailSendToName);
 
@@ -42,8 +42,8 @@ export const ProductReportSubscribersForm: React.FC<IProductReportSubscribersFor
       itemsPerPage={quantity}
       totalItems={total}
       showPaging
-      onNavigatePage={async (page) => {
-        setFilter((filter) => ({ ...filter, page }));
+      onNavigatePage={async (pageIndex) => {
+        setFilter((filter) => ({ ...filter, page: pageIndex + 1 }));
       }}
       onQuantityChange={async (quantity) => {
         setFilter((filter) => ({ ...filter, page: 1, quantity }));
@@ -64,9 +64,10 @@ export const ProductReportSubscribersForm: React.FC<IProductReportSubscribersFor
         { name: 'firstName', label: 'First Name', size: 'calc(15% - 15px)', sortable: true },
         { name: 'email', label: 'Email', size: '20%', sortable: true },
       ]}
-      renderColumns={(row: IUserProductModel, rowIndex) => {
+      renderColumns={(row: IUserProductModel) => {
         return [
           <Checkbox
+            disabled={isSubmitting}
             key="1"
             name={`chk-${row.userId}`}
             checked={row.isSubscribed}
@@ -86,14 +87,15 @@ export const ProductReportSubscribersForm: React.FC<IProductReportSubscribersFor
               } else setFieldValue('subscribers', [subscription, ...values.subscribers]);
             }}
           />,
-          <FormikSelect
+          <Select
+            isDisabled={isSubmitting}
             key="2"
-            name={`subscribers.${rowIndex}.format`}
+            name={`subscriber-${row.userId}-format`}
             options={formatOptions}
             value={formatOptions.find((o) => o.value === row.format) ?? ''}
             onChange={(e) => {
               const option = e as OptionItem;
-              const subscription = { ...row, isSubscribed: true, format: option.value };
+              const subscription = { ...row, format: option.value };
               if (values.subscribers.some((u) => u.userId === row.userId)) {
                 setFieldValue(
                   'subscribers',
@@ -107,14 +109,15 @@ export const ProductReportSubscribersForm: React.FC<IProductReportSubscribersFor
             }}
             isClearable={false}
           />,
-          <FormikSelect
+          <Select
+            isDisabled={isSubmitting}
             key="3"
-            name={`subscribers.${rowIndex}.sendTo`}
+            name={`subscriber-${row.userId}-sendTo`}
             options={sendToOptions}
             value={sendToOptions.find((o) => o.value === row.sendTo) ?? ''}
             onChange={(e) => {
               const option = e as OptionItem;
-              const subscription = { ...row, isSubscribed: true, sendTo: option.value };
+              const subscription = { ...row, sendTo: option.value };
               if (values.subscribers.some((u) => u.userId === row.userId)) {
                 setFieldValue(
                   'subscribers',

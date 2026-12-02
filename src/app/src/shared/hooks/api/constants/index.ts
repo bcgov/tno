@@ -27,6 +27,7 @@ export * from './HubEventsName';
 export * from './legendAlignOptions';
 export * from './legendPositionOptions';
 export * from './ListOptionName';
+export * from './LiveEventStatusName';
 export * from './LogicalOperator';
 export * from './MessageTarget';
 export * from './MessageTargetKey';

@@ -72,10 +72,14 @@ public class UserService : BaseService<User, int>, IUserService
         {
             // Only return users who are subscribed to the specified product.
             var product = this.Context.Products.FirstOrDefault(p => p.Id == filter.IsSubscribedToProductId.Value);
-            if (product != null)
-            {
-                predicate = predicate.And(c => c.ProductSubscriptionsManyToMany.Any(s => s.ProductId == product.Id));
-            }
+            if (product == null)
+                predicate = predicate.And(c => false);
+            else if (product.ProductType == ProductType.Report)
+                predicate = predicate.And(c => c.ReportSubscriptionsManyToMany.Any(s => s.IsSubscribed && s.ReportId == product.TargetProductId));
+            else if (product.ProductType == ProductType.Notification)
+                predicate = predicate.And(c => c.NotificationSubscriptionsManyToMany.Any(s => s.IsSubscribed && s.NotificationId == product.TargetProductId));
+            else if (product.ProductType == ProductType.EveningOverview)
+                predicate = predicate.And(c => c.AVOverviewSubscriptionsManyToMany.Any(s => s.IsSubscribed && (int)s.TemplateType == product.TargetProductId));
         }
         if (filter.IsSubscribedToReportId.HasValue)
             predicate = predicate.And(u => u.ReportSubscriptionsManyToMany.Any(s => s.IsSubscribed && s.ReportId == filter.IsSubscribedToReportId));
@@ -120,6 +124,7 @@ public class UserService : BaseService<User, int>, IUserService
             .Include(u => u.OrganizationsManyToMany).ThenInclude(o => o.Organization)
             .Include(u => u.ReportSubscriptionsManyToMany).ThenInclude(o => o.Report)
             .Include(u => u.UserUpdateHistory)
+            .Include(u => u.Distribution).ThenInclude(d => d.LinkedUser)
             .AsSplitQuery()
             .FirstOrDefault(u => u.Id == id);
     }
@@ -709,30 +714,57 @@ public class UserService : BaseService<User, int>, IUserService
     /// <returns></returns>
     public IEnumerable<UserProduct> GetUserProductSubscriptions(int userId)
     {
-        // Get all distribution lists this user is part of.
         var distributionIds = this.Context.UserDistributions
             .Where(ud => ud.LinkedUserId == userId)
             .Select(ud => ud.UserId).ToArray();
 
-        return this.Context.UserProducts
-            .Include(up => up.Product)
-            .Include(up => up.Product)
-            .Include(up => up.User).ThenInclude(u => u!.NotificationSubscriptionsManyToMany)
-            .Include(up => up.User).ThenInclude(u => u!.ReportSubscriptionsManyToMany)
-            .Include(up => up.User).ThenInclude(u => u!.AVOverviewSubscriptionsManyToMany)
-            .Where(up => up.UserId == userId &&
-                ((up.Product!.ProductType == ProductType.Report &&
-                    this.Context.UserReports.Any(ur => ur.ReportId == up.Product.TargetProductId &&
-                        ur.IsSubscribed &&
-                        (ur.UserId == userId || distributionIds.Contains(ur.UserId)))) ||
-                (up.Product!.ProductType == ProductType.Notification &&
-                    this.Context.UserNotifications.Any(un => un.NotificationId == up.Product.TargetProductId &&
-                        un.IsSubscribed && (un.UserId == userId || distributionIds.Contains(un.UserId)))) ||
-                (up.Product!.ProductType == ProductType.EveningOverview &&
-                    this.Context.UserAVOverviews.Any(av => av.IsSubscribed && (av.UserId == userId || distributionIds.Contains(av.UserId)))))
-            )
-            .OrderBy(up => up.Product!.Name)
+        // Product links record requests, not the authoritative delivery subscriptions. Include
+        // direct subscriptions and subscriptions owned by the user's distribution lists even
+        // when no user_product row was created.
+        var recipients = this.Context.Users.AsNoTracking()
+            .Where(u => u.Id == userId || distributionIds.Contains(u.Id))
+            .Include(u => u.ProductSubscriptionsManyToMany)
+            .Include(u => u.ReportSubscriptionsManyToMany.Where(s => s.IsSubscribed))
+            .Include(u => u.NotificationSubscriptionsManyToMany.Where(s => s.IsSubscribed))
+            .Include(u => u.AVOverviewSubscriptionsManyToMany.Where(s => s.IsSubscribed))
+            .AsSplitQuery()
             .ToArray();
+        var reportIds = recipients.SelectMany(u => u.ReportSubscriptionsManyToMany).Select(s => s.ReportId).Distinct().ToArray();
+        var notificationIds = recipients.SelectMany(u => u.NotificationSubscriptionsManyToMany).Select(s => s.NotificationId).Distinct().ToArray();
+        var templateIds = recipients.SelectMany(u => u.AVOverviewSubscriptionsManyToMany).Select(s => (int)s.TemplateType).Distinct().ToArray();
+        var products = this.Context.Products.AsNoTracking()
+            .Where(p => (p.ProductType == ProductType.Report && reportIds.Contains(p.TargetProductId)) ||
+                (p.ProductType == ProductType.Notification && notificationIds.Contains(p.TargetProductId)) ||
+                (p.ProductType == ProductType.EveningOverview && templateIds.Contains(p.TargetProductId)))
+            .OrderBy(p => p.Name).ToArray();
+
+        var result = new List<UserProduct>();
+        foreach (var product in products)
+        {
+            foreach (var recipient in recipients)
+            {
+                AuditColumns? subscription = product.ProductType switch
+                {
+                    ProductType.Report => recipient.ReportSubscriptionsManyToMany.FirstOrDefault(s => s.ReportId == product.TargetProductId),
+                    ProductType.Notification => recipient.NotificationSubscriptionsManyToMany.FirstOrDefault(s => s.NotificationId == product.TargetProductId),
+                    ProductType.EveningOverview => recipient.AVOverviewSubscriptionsManyToMany.FirstOrDefault(s => (int)s.TemplateType == product.TargetProductId),
+                    _ => null,
+                };
+                if (subscription == null) continue;
+
+                var link = recipient.ProductSubscriptionsManyToMany.FirstOrDefault(s => s.ProductId == product.Id);
+                // Return a detached read model; listing subscriptions must never create product links.
+                result.Add(new UserProduct(recipient, product, link?.Status ?? ProductRequestStatus.NA)
+                {
+                    CreatedOn = subscription.CreatedOn,
+                    CreatedBy = subscription.CreatedBy,
+                    UpdatedOn = subscription.UpdatedOn,
+                    UpdatedBy = subscription.UpdatedBy,
+                    Version = link?.Version ?? 0,
+                });
+            }
+        }
+        return result;
     }
 
     /// <summary>

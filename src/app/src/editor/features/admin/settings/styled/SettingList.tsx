@@ -2,10 +2,22 @@ import styled from 'styled-components';
 
 export const SettingList = styled.div`
   width: 100%;
-  height: 100%;
-  min-height: 100%;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
   display: flex;
   justify-content: center;
+
+  > .form-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+
+    > :not(.settings-results) {
+      flex-shrink: 0;
+    }
+  }
 
   .history-retention {
     margin: 0.5rem 0 1rem 0;
@@ -38,8 +50,39 @@ export const SettingList = styled.div`
     }
   }
 
+  .settings-results {
+    display: flex;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-x: auto;
+  }
+
   .table {
-    max-height: calc(100% - 120px);
-    min-height: 200px;
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 40rem;
+
+    > .box {
+      flex: 1 1 0;
+      min-height: 0;
+    }
+
+    .header {
+      flex: none;
+      white-space: nowrap;
+      overflow-y: auto;
+      scrollbar-gutter: stable;
+    }
+
+    .rows {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-gutter: stable;
+    }
+
+    .column {
+      min-width: 0;
+    }
   }
 `;

@@ -6,6 +6,7 @@ export const UserForm = styled(FormPage)`
   display: flex;
   flex-direction: column;
   align-items: center;
+  container-type: inline-size;
 
   .info {
     padding: 2rem;
@@ -30,10 +31,13 @@ export const UserForm = styled(FormPage)`
     width: 30.5em;
   }
 
-  .button-actions {
-    margin-top: 1em;
-    margin-left: 0.5em;
-    margin-right: 0.5em;
+  .form-actions {
+    width: 100%;
+    margin-bottom: 1rem;
+  }
+
+  .form-action-buttons {
+    flex: 1 1 auto;
   }
 
   .info-bar {
@@ -166,6 +170,34 @@ export const UserForm = styled(FormPage)`
       > div {
         min-width: 50%;
       }
+    }
+  }
+
+  .form .user-details {
+    display: block;
+    width: 100%;
+
+    > div {
+      min-width: 0;
+      width: 100%;
+    }
+  }
+
+  .form .user-details-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 31.25rem) minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem;
+
+    > div {
+      min-width: 0;
+      margin-right: 0;
+    }
+  }
+
+  @container (max-width: 55rem) {
+    .form .user-details-columns {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 

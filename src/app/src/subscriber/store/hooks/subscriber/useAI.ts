@@ -2,10 +2,12 @@ import React from 'react';
 
 import { useAjaxWrapper } from '@/subscriber/store/hooks';
 
-import { useApiSubscriberAI } from './useApiSubscriberAI';
+import { IAIRequestModel, IAIResponseModel, useApiSubscriberAI } from './useApiSubscriberAI';
+
+export type { IAIRequestModel, IAIResponseModel } from './useApiSubscriberAI';
 
 interface IAIController {
-  analyze: (prompt: string) => Promise<string>;
+  analyze: (request: IAIRequestModel) => Promise<IAIResponseModel>;
 }
 
 export const useAI = (): IAIController => {
@@ -14,9 +16,9 @@ export const useAI = (): IAIController => {
 
   return React.useMemo(
     () => ({
-      analyze: async (prompt: string) => {
-        const response = await dispatch<string>('ai-analyze', () => api.analyze(prompt));
-        return response.data ?? '';
+      analyze: async (request: IAIRequestModel) => {
+        const response = await dispatch<IAIResponseModel>('ai-analyze', () => api.analyze(request));
+        return response.data;
       },
     }),
     [api, dispatch],

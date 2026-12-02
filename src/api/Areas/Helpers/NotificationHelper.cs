@@ -95,7 +95,8 @@ public class NotificationHelper : INotificationHelper
         var notification = _notificationService.FindById(model.NotificationId) ?? throw new ArgumentException("Parameter 'model.NotificationId' did not return a notification.");
         if (notification.Template == null) throw new InvalidOperationException("Parameter 'Notification.Template' is required");
 
-        var content = _contentService.FindById(model.ContentId) ?? throw new NoContentException($"Content '{model.ContentId}' does not exist");
+        if (model.ContentId == null) throw new ArgumentException("Parameter 'model.ContentId' is required to generate a content notification.");
+        var content = _contentService.FindById(model.ContentId.Value) ?? throw new NoContentException($"Content '{model.ContentId}' does not exist");
         var notificationModel = new Areas.Services.Models.Notification.NotificationModel(notification, _serializerOptions);
         var contentModel = new ContentModel(content);
 
@@ -152,6 +153,23 @@ public class NotificationHelper : INotificationHelper
         var subject = await _notificationEngine.GenerateNotificationSubjectAsync(notification, content, isPreview, enableReportSentiment);
         var body = await _notificationEngine.GenerateNotificationBodyAsync(notification, content, _storageOptions.GetUploadPath(), isPreview);
 
+        return new NotificationResultModel(subject, body);
+    }
+
+    /// <summary>
+    /// Use the Razor templates to generate the output of a live keyword group's notification for the alert.
+    /// </summary>
+    /// <param name="notification"></param>
+    /// <param name="alert"></param>
+    /// <param name="isPreview"></param>
+    /// <returns></returns>
+    public async Task<NotificationResultModel> GenerateLiveAlertAsync(
+        Areas.Services.Models.Notification.NotificationModel notification,
+        TNO.API.Models.Live.LiveKeywordAlertModel alert,
+        bool isPreview = false)
+    {
+        var subject = (await _notificationEngine.GenerateLiveAlertAsync(notification, alert, false, isPreview)).Trim();
+        var body = await _notificationEngine.GenerateLiveAlertAsync(notification, alert, true, isPreview);
         return new NotificationResultModel(subject, body);
     }
     #endregion

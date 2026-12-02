@@ -4,7 +4,12 @@ import { FaAnglesLeft, FaAnglesRight } from 'react-icons/fa6';
 import { useLocation, useNavigate } from 'react-router';
 
 import { Row, Show, useWindowSize } from '@/shared';
+import { featureForPath } from '@/shared/features/subscriberFeatures';
 import { InfoShield } from '@/subscriber/components/info';
+import {
+  FeatureAccessStatus,
+  useFeatureAccess,
+} from '@/subscriber/features/features/FeatureAccess';
 
 import { INavbarItem } from './constants/INavbarItem';
 import * as styled from './styled';
@@ -26,13 +31,18 @@ export interface INavbarProps {
  */
 export const Navbar: React.FC<INavbarProps> = ({ options }) => {
   const navigate = useNavigate();
+  const { access } = useFeatureAccess();
+  const availableOptions = options.filter((option) => {
+    const feature = featureForPath('/' + option.path.replace(/^\//, ''));
+    return !feature || access[feature];
+  });
 
   const [expanded, setExpanded] = React.useState(true);
   const { pathname } = useLocation();
   const { width } = useWindowSize();
 
-  const grouplessOptions = options?.filter((option) => !option.groupName);
-  const groupedOptions = options?.filter((option) => !!option.groupName);
+  const grouplessOptions = availableOptions.filter((option) => !option.groupName);
+  const groupedOptions = availableOptions.filter((option) => !!option.groupName);
   const groupByName = _.groupBy(groupedOptions, 'groupName');
 
   const determineClassName = React.useCallback(
@@ -49,6 +59,7 @@ export const Navbar: React.FC<INavbarProps> = ({ options }) => {
 
   return (
     <styled.Navbar $expanded={expanded}>
+      <FeatureAccessStatus />
       <>
         {grouplessOptions?.map((option, index) => {
           return (

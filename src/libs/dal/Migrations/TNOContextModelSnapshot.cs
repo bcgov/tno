@@ -3512,6 +3512,506 @@ namespace TNO.DAL.Migrations
                     b.ToTable("license");
                 });
 
+            modelBuilder.Entity("TNO.Entities.LiveEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<long?>("ContentId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("content_id");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_on")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description")
+                        .HasDefaultValueSql("''");
+
+                    b.Property<string>("EndReason")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasDefaultValue("")
+                        .HasColumnName("end_reason");
+
+                    b.Property<DateTime?>("EndedOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_on");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<int?>("LicenseId")
+                        .HasColumnType("integer")
+                        .HasColumnName("license_id");
+
+                    b.Property<int>("LiveSourceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("live_source_id");
+
+                    b.Property<int?>("MediaTypeId")
+                        .HasColumnType("integer")
+                        .HasColumnName("media_type_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime?>("ReplayUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("replay_until");
+
+                    b.Property<bool>("SaveAsContent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("save_as_content");
+
+                    b.Property<DateTime?>("ScheduledEndOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scheduled_end_on");
+
+                    b.Property<DateTime?>("ScheduledStartOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("scheduled_start_on");
+
+                    b.Property<JsonDocument>("Settings")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("settings")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
+                    b.Property<int?>("SourceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("source_id");
+
+                    b.Property<DateTime?>("StartedOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_on");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<DateTime>("UpdatedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_on")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version")
+                        .HasDefaultValueSql("0");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ContentId");
+
+                    b.HasIndex("LicenseId");
+
+                    b.HasIndex("MediaTypeId");
+
+                    b.HasIndex("SourceId");
+
+                    b.HasIndex("Status", "ScheduledStartOn");
+
+                    b.HasIndex(new[] { "LiveSourceId" }, "IX_live_event_live_source_id_live")
+                        .IsUnique()
+                        .HasFilter("status = 1");
+
+                    b.HasIndex(new[] { "IsEnabled", "Name" }, "IX_liveevent_is_enabled");
+
+                    b.ToTable("live_event");
+                });
+
+            modelBuilder.Entity("TNO.Entities.LiveKeywordAlert", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_on")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("Excerpt")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("excerpt");
+
+                    b.Property<string>("Keyword")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("keyword");
+
+                    b.Property<int>("LiveEventId")
+                        .HasColumnType("integer")
+                        .HasColumnName("live_event_id");
+
+                    b.Property<int>("LiveKeywordGroupId")
+                        .HasColumnType("integer")
+                        .HasColumnName("live_keyword_group_id");
+
+                    b.Property<long>("LiveTranscriptId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("live_transcript_id");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<DateTime>("UpdatedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_on")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version")
+                        .HasDefaultValueSql("0");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LiveEventId");
+
+                    b.HasIndex("LiveTranscriptId");
+
+                    b.HasIndex("LiveKeywordGroupId", "LiveEventId")
+                        .IsUnique();
+
+                    b.ToTable("live_keyword_alert");
+                });
+
+            modelBuilder.Entity("TNO.Entities.LiveKeywordGroup", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)")
+                        .HasDefaultValue("#fcba19")
+                        .HasColumnName("color");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_on")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description")
+                        .HasDefaultValueSql("''");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.PrimitiveCollection<string[]>("Keywords")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("keywords");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("NotificationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("notification_id");
+
+                    b.Property<int>("OwnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("owner_id");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<DateTime>("UpdatedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_on")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version")
+                        .HasDefaultValueSql("0");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotificationId")
+                        .IsUnique();
+
+                    b.HasIndex("OwnerId", "Name")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "IsEnabled", "Name" }, "IX_livekeywordgroup_is_enabled");
+
+                    b.ToTable("live_keyword_group");
+                });
+
+            modelBuilder.Entity("TNO.Entities.LiveSource", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_on")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description")
+                        .HasDefaultValueSql("''");
+
+                    b.Property<string>("IngestKeyHash")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("ingest_key_hash");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_enabled");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("en-CA")
+                        .HasColumnName("language");
+
+                    b.Property<DateTime?>("LastAudioOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_audio_on");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<JsonDocument>("Settings")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("settings")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<DateTime>("UpdatedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_on")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version")
+                        .HasDefaultValueSql("0");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IngestKeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "IsEnabled", "Name" }, "IX_livesource_is_enabled");
+
+                    b.ToTable("live_source");
+                });
+
+            modelBuilder.Entity("TNO.Entities.LiveTranscript", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<float?>("Confidence")
+                        .HasColumnType("real")
+                        .HasColumnName("confidence");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_on")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<long>("DurationMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<int>("LiveEventId")
+                        .HasColumnType("integer")
+                        .HasColumnName("live_event_id");
+
+                    b.Property<long>("OffsetMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("offset_ms");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer")
+                        .HasColumnName("sequence");
+
+                    b.Property<DateTime>("StartedOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_on");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("text");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("updated_by");
+
+                    b.Property<DateTime>("UpdatedOn")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_on")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version")
+                        .HasDefaultValueSql("0");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LiveEventId", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("live_transcript");
+                });
+
             modelBuilder.Entity("TNO.Entities.MediaAnalytics", b =>
                 {
                     b.Property<int>("Id")
@@ -4126,7 +4626,7 @@ namespace TNO.DAL.Migrations
                         .HasColumnType("text")
                         .HasColumnName("body");
 
-                    b.Property<long>("ContentId")
+                    b.Property<long?>("ContentId")
                         .HasColumnType("bigint")
                         .HasColumnName("content_id");
 
@@ -4141,6 +4641,10 @@ namespace TNO.DAL.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_on")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<long?>("LiveKeywordAlertId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("live_keyword_alert_id");
 
                     b.Property<int>("NotificationId")
                         .HasColumnType("integer")
@@ -4193,13 +4697,18 @@ namespace TNO.DAL.Migrations
 
                     b.HasIndex("ContentId");
 
+                    b.HasIndex("LiveKeywordAlertId");
+
                     b.HasIndex("NotificationId");
 
                     b.HasIndex("Status", "SentOn");
 
                     b.HasIndex(new[] { "SentOn" }, "IX_notification_instance_sent_on");
 
-                    b.ToTable("notification_instance");
+                    b.ToTable("notification_instance", t =>
+                        {
+                            t.HasCheckConstraint("CK_notification_instance_subject", "(content_id IS NOT NULL) <> (live_keyword_alert_id IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("TNO.Entities.NotificationTemplate", b =>
@@ -5967,8 +6476,7 @@ namespace TNO.DAL.Migrations
                     b.Property<string>("Value")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
+                        .HasColumnType("text")
                         .HasColumnName("value")
                         .HasDefaultValueSql("''");
 
@@ -8296,6 +8804,102 @@ namespace TNO.DAL.Migrations
                     b.Navigation("Ingest");
                 });
 
+            modelBuilder.Entity("TNO.Entities.LiveEvent", b =>
+                {
+                    b.HasOne("TNO.Entities.Content", "Content")
+                        .WithMany()
+                        .HasForeignKey("ContentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TNO.Entities.License", "License")
+                        .WithMany()
+                        .HasForeignKey("LicenseId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TNO.Entities.LiveSource", "LiveSource")
+                        .WithMany("Events")
+                        .HasForeignKey("LiveSourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TNO.Entities.MediaType", "MediaType")
+                        .WithMany()
+                        .HasForeignKey("MediaTypeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TNO.Entities.Source", "Source")
+                        .WithMany()
+                        .HasForeignKey("SourceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Content");
+
+                    b.Navigation("License");
+
+                    b.Navigation("LiveSource");
+
+                    b.Navigation("MediaType");
+
+                    b.Navigation("Source");
+                });
+
+            modelBuilder.Entity("TNO.Entities.LiveKeywordAlert", b =>
+                {
+                    b.HasOne("TNO.Entities.LiveEvent", "LiveEvent")
+                        .WithMany()
+                        .HasForeignKey("LiveEventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TNO.Entities.LiveKeywordGroup", "LiveKeywordGroup")
+                        .WithMany("Alerts")
+                        .HasForeignKey("LiveKeywordGroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TNO.Entities.LiveTranscript", "LiveTranscript")
+                        .WithMany()
+                        .HasForeignKey("LiveTranscriptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("LiveEvent");
+
+                    b.Navigation("LiveKeywordGroup");
+
+                    b.Navigation("LiveTranscript");
+                });
+
+            modelBuilder.Entity("TNO.Entities.LiveKeywordGroup", b =>
+                {
+                    b.HasOne("TNO.Entities.Notification", "Notification")
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TNO.Entities.User", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Notification");
+
+                    b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("TNO.Entities.LiveTranscript", b =>
+                {
+                    b.HasOne("TNO.Entities.LiveEvent", "LiveEvent")
+                        .WithMany("Transcripts")
+                        .HasForeignKey("LiveEventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("LiveEvent");
+                });
+
             modelBuilder.Entity("TNO.Entities.MediaAnalytics", b =>
                 {
                     b.HasOne("TNO.Entities.MediaType", "MediaType")
@@ -8348,8 +8952,12 @@ namespace TNO.DAL.Migrations
                     b.HasOne("TNO.Entities.Content", "Content")
                         .WithMany("NotificationsManyToMany")
                         .HasForeignKey("ContentId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("TNO.Entities.LiveKeywordAlert", "LiveKeywordAlert")
+                        .WithMany()
+                        .HasForeignKey("LiveKeywordAlertId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("TNO.Entities.Notification", "Notification")
                         .WithMany("Instances")
@@ -8358,6 +8966,8 @@ namespace TNO.DAL.Migrations
                         .IsRequired();
 
                     b.Navigation("Content");
+
+                    b.Navigation("LiveKeywordAlert");
 
                     b.Navigation("Notification");
                 });
@@ -9164,6 +9774,21 @@ namespace TNO.DAL.Migrations
                     b.Navigation("Contents");
 
                     b.Navigation("Sources");
+                });
+
+            modelBuilder.Entity("TNO.Entities.LiveEvent", b =>
+                {
+                    b.Navigation("Transcripts");
+                });
+
+            modelBuilder.Entity("TNO.Entities.LiveKeywordGroup", b =>
+                {
+                    b.Navigation("Alerts");
+                });
+
+            modelBuilder.Entity("TNO.Entities.LiveSource", b =>
+                {
+                    b.Navigation("Events");
                 });
 
             modelBuilder.Entity("TNO.Entities.MediaType", b =>

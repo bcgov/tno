@@ -272,6 +272,130 @@ public class UserServiceTest : IDisposable
         Assert.Empty(context.ChangeTracker.Entries<User>());
     }
 
+    [Theory]
+    [InlineData(ProductType.Report)]
+    [InlineData(ProductType.Notification)]
+    [InlineData(ProductType.EveningOverview)]
+    public void Find_ProductSubscribers_UsesActiveTargetSubscriptions(ProductType type)
+    {
+        var service = helper.Provider.GetRequiredService<IUserService>();
+        var context = helper.Provider.GetRequiredService<TNOContext>();
+        SeedUser(context);
+        context.Add(new Product(1, "product", type, 1));
+        context.AddRange(new User("bob", "bob@test.com") { Id = 3 }, new User("carol", "carol@test.com") { Id = 4 });
+        // Alice receives directly, bob has been removed, and carol is awaiting approval.
+        context.AddRange(new UserProduct(3, 1), new UserProduct(4, 1, ProductRequestStatus.RequestSubscription));
+        if (type == ProductType.Report)
+            context.AddRange(new UserReport(3, 1, false), new UserReport(4, 1, false));
+        else if (type == ProductType.Notification)
+        {
+            context.Add(new NotificationTemplate(1, "notification", "subject", "body"));
+            context.Add(new Notification(1, "notification", NotificationType.Email, 1));
+            context.AddRange(new UserNotification(2, 1, true), new UserNotification(3, 1, false), new UserNotification(4, 1, false));
+        }
+        else
+            context.AddRange(new UserAVOverview(2, AVOverviewTemplateType.Weekend, true), new UserAVOverview(3, AVOverviewTemplateType.Weekend, false), new UserAVOverview(4, AVOverviewTemplateType.Weekend, false));
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+
+        var result = service.Find(new TNO.Models.Filters.UserFilter { IsSubscribedToProductId = 1 });
+        Assert.Equal(2, Assert.Single(result.Items).Id);
+        Assert.Empty(service.Find(new TNO.Models.Filters.UserFilter { IsSubscribedToProductId = 999 }).Items);
+    }
+
+    [Fact]
+    public void FindById_AndSave_PreservesDistributionMembersWithoutOpeningDetails()
+    {
+        var service = helper.Provider.GetRequiredService<IUserService>();
+        var context = helper.Provider.GetRequiredService<TNOContext>();
+        var alice = SeedUser(context);
+        context.Add(new User("team", "team@test.com", UserAccountType.Distribution) { Id = 10 });
+        context.Add(new UserDistribution(10, alice.Id));
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+
+        var loaded = service.FindById(10)!;
+        Assert.Equal(alice.Id, Assert.Single(loaded.Distribution).LinkedUser!.Id);
+        // Mirror the collections sent by the admin form on a subscription tab.
+        var edited = new User(loaded.Username, loaded.Email, UserAccountType.Distribution) { Id = loaded.Id };
+        edited.Distribution.AddRange(loaded.Distribution.Select(d => new UserDistribution(loaded.Id, d.LinkedUserId)));
+        context.ChangeTracker.Clear();
+        var saved = service.UpdateAndSave(edited);
+
+        Assert.Equal(alice.Id, Assert.Single(saved.Distribution).LinkedUser!.Id);
+        Assert.Equal(alice.Id, Assert.Single(context.UserDistributions).LinkedUserId);
+    }
+
+    [Theory]
+    [InlineData(ProductType.Report)]
+    [InlineData(ProductType.Notification)]
+    [InlineData(ProductType.EveningOverview)]
+    public void GetUserProductSubscriptions_UsesActiveTargetsAndPreservesDeliverySource(ProductType type)
+    {
+        var service = helper.Provider.GetRequiredService<IUserService>();
+        var context = helper.Provider.GetRequiredService<TNOContext>();
+        var alice = SeedUser(context);
+        context.Add(new User("team", "team@test.com", UserAccountType.Distribution) { Id = 10, DisplayName = "Team" });
+        context.Add(new UserDistribution(10, alice.Id));
+        context.AddRange(new Product(1, "Active", type, 1), new Product(2, "Inactive", type, type == ProductType.EveningOverview ? 0 : 2));
+        // An old product request must not turn an inactive or unrelated target into a subscription.
+        context.Add(new UserProduct(alice.Id, 2, ProductRequestStatus.RequestSubscription));
+        if (type == ProductType.Report)
+            context.Add(new UserReport(10, 1, true));
+        else if (type == ProductType.Notification)
+        {
+            context.Add(new NotificationTemplate(1, "template", "subject", "body"));
+            context.AddRange(new Notification(1, "Active", NotificationType.Email, 1), new Notification(2, "Inactive", NotificationType.Email, 1));
+            context.AddRange(new UserNotification(alice.Id, 1, true), new UserNotification(10, 1, true), new UserNotification(alice.Id, 2, false));
+        }
+        else
+            context.AddRange(new UserAVOverview(alice.Id, AVOverviewTemplateType.Weekend, true),
+                new UserAVOverview(10, AVOverviewTemplateType.Weekend, true),
+                new UserAVOverview(alice.Id, AVOverviewTemplateType.Weekday, false));
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+
+        var subscriptions = service.GetUserProductSubscriptions(alice.Id).ToArray();
+
+        Assert.Equal(2, subscriptions.Length);
+        Assert.All(subscriptions, s => Assert.Equal(1, s.ProductId));
+        Assert.Equal(new[] { alice.Id, 10 }, subscriptions.Select(s => s.UserId).OrderBy(id => id));
+        Assert.Equal("Team", subscriptions.Single(s => s.UserId == 10).User!.DisplayName);
+        Assert.All(subscriptions, s => Assert.NotEqual(default, s.CreatedOn));
+        Assert.Empty(context.ChangeTracker.Entries<UserProduct>());
+        context.SaveChanges();
+        Assert.Single(context.UserProducts);
+
+        // Removing a distribution-list membership removes that delivery source from the view.
+        context.Remove(context.UserDistributions.Single());
+        context.SaveChanges();
+        Assert.Equal(alice.Id, Assert.Single(service.GetUserProductSubscriptions(alice.Id)).UserId);
+    }
+
+    [Fact]
+    public void GetUserNotificationSubscriptions_ExcludesUnsubscribedAndIncludesDistributionSource()
+    {
+        var service = helper.Provider.GetRequiredService<IUserService>();
+        var context = helper.Provider.GetRequiredService<TNOContext>();
+        var alice = SeedUser(context);
+        context.Add(new User("team", "team@test.com", UserAccountType.Distribution) { Id = 10, DisplayName = "Team" });
+        context.Add(new UserDistribution(10, alice.Id));
+        context.Add(new NotificationTemplate(1, "template", "subject", "body"));
+        context.AddRange(new Notification(1, "Direct", NotificationType.Email, 1),
+            new Notification(2, "Team", NotificationType.Email, 1),
+            new Notification(3, "Removed", NotificationType.Email, 1));
+        context.AddRange(new UserNotification(alice.Id, 1, true), new UserNotification(10, 2, true),
+            new UserNotification(alice.Id, 3, false));
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+
+        var subscriptions = service.GetUserNotificationSubscriptions(alice.Id).ToArray();
+
+        Assert.Equal(2, subscriptions.Length);
+        Assert.Equal(alice.Id, subscriptions.Single(s => s.NotificationId == 1).UserId);
+        Assert.Equal("Team", subscriptions.Single(s => s.NotificationId == 2).User!.DisplayName);
+    }
+
     public void Dispose()
     {
         GC.SuppressFinalize(this);
