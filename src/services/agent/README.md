@@ -37,7 +37,9 @@ Setup never overwrites an existing `.env`. Older checkouts need the lines added 
 `AGENT_PROVIDER_API_KEY` must be filled in.
 
 ```bash
-bash do docker up -n "elastic elasticsearch-mcp agent"
+bash do docker up -n elastic
+bash do docker up -n elasticsearch-mcp
+bash do docker up -n agent
 bash do docker refresh -n api      # picks up the new .env and joins the agent network
 ```
 

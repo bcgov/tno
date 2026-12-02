@@ -75,7 +75,9 @@ The compose services are `elasticsearch-mcp` (port `40039`, the server itself) a
 3. Start them:
 
    ```bash
-   make up n="elastic elasticsearch-mcp elasticsearch-mcp-gateway"
+   bash do docker up -n elastic
+   bash do docker up -n elasticsearch-mcp
+   bash do docker up -n elasticsearch-mcp-gateway
    ```
 
 4. Check them:

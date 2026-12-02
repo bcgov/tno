@@ -17,7 +17,7 @@ coordinators for the same database from running concurrently.
 
 ## Steps
 
-`Elastic__Step` (`--step`/`-s`, or `p=` through `make deploy`) runs one step of a single migration named
+`Elastic__Step` (`--step`/`-s`, or `-p` through `bash do oc deploy -n elastic-migration`) runs one step of a single migration named
 by `Elastic__MigrationVersion`; `all`, the default, runs every step in order. Only migrations that
 override `SupportsSteps` accept a step, and a rollback always runs every step. Each step records its
 completion in the destinations' mapping `_meta`, and the next step refuses to start until it is there.
@@ -153,7 +153,7 @@ alias atomically with the primary alias switch. Clean up retained generations ex
 
 ## Retire OpenShift Elasticsearch in TEST/PROD
 
-The TEST/PROD overlays and `make up` indexing defaults keep local `elastic` StatefulSet and local `indexing-service` Deployment replicas
+The TEST/PROD overlays and local Compose indexing defaults keep local `elastic` StatefulSet and local `indexing-service` Deployment replicas
 to zero. `indexing-service-cloud` remains enabled. Before applying that state, confirm API, reporting,
 search, evidence lookup, and all relevant services use the Cloud endpoint and smoke-test Cloud reads
 and writes. Then stop the secondary local writer and cluster:
