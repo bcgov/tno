@@ -20,7 +20,8 @@ public interface IProductService : IBaseService<Product, int>
 
     /// <summary>
     /// Find the report for the specified 'id'.
-    /// Also include the user subscriptions to the linked product types.
+    /// Also include direct subscriptions to the linked product, even without a product association.
+    /// When subscriptions are included the combined result is always detached from change tracking.
     /// </summary>
     /// <param name="id"></param>
     /// <param name="includeSubscriptions"></param>

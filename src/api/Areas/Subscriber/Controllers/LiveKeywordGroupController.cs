@@ -1,3 +1,4 @@
+using TNO.API.Filters;
 using System.Net;
 using System.Net.Mime;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,8 @@ namespace TNO.API.Areas.Subscriber.Controllers;
 /// LiveKeywordGroupController class, provides endpoints for subscribers to manage their live keyword groups and who receives their alerts.
 /// </summary>
 [ClientRoleAuthorize(ClientRole.Subscriber)]
+[SubscriberFeature("liveEvents")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ApiController]
 [Area("subscriber")]
 [ApiVersion("1.0")]

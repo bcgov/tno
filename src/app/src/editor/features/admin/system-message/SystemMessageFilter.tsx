@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { IconButton, Text } from '@/shared';
+import { ClearableFilterText } from '@/editor/components/formpage/ClearableFilterText';
 import { Row } from '@/shared/components/flex';
 
 import * as styled from './styled';
@@ -18,30 +18,18 @@ export const SystemMessageFilter: React.FC<ISystemMessageFilterProps> = ({ onSea
 
   return (
     <styled.SystemMessageFilter>
-      <Row className="filter-bar" justifyContent="center">
-        <Text
+      <Row className="filter-bar field-row" gap="1rem" justifyContent="center">
+        <ClearableFilterText
           onChange={(e) => {
             setFilter(e.target.value);
           }}
           placeholder="Search by keyword"
           name="keyword"
           value={filter}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              onSearch?.(filter);
-            }
-          }}
-        />
-        <IconButton
-          iconType="search"
-          onClick={() => {
+          onSearch={() => {
             onSearch?.(filter);
           }}
-        />
-        <IconButton
-          iconType="reset"
-          onClick={() => {
+          onClear={() => {
             setFilter('');
             onSearch?.('');
           }}

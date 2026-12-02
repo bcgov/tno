@@ -1,6 +1,7 @@
 import React from 'react';
 
-import { Checkbox, IconButton, Row, Text } from '@/shared';
+import { ClearableFilterText } from '@/editor/components/formpage/ClearableFilterText';
+import { Checkbox, Row } from '@/shared';
 
 interface IAdminFilterProps {
   notificationId?: number;
@@ -16,28 +17,31 @@ export const NotificationFilter: React.FC<IAdminFilterProps> = ({
   const [filter, setFilter] = React.useState<string>('');
   const [isSubscribedId, setIsSubscribedId] = React.useState<number>();
   return (
-    <Row className="filter-bar" justifyContent="center">
-      <Text
+    <Row
+      className="filter-bar field-row"
+      gap="1rem"
+      justifyContent={notificationId === undefined ? 'center' : undefined}
+    >
+      <ClearableFilterText
+        onClear={() => {
+          setIsSubscribedId(undefined);
+          setFilter('');
+          onFilterChange?.('');
+          onSearch?.('', undefined);
+        }}
         onChange={(e) => {
           setFilter(e.target.value);
           onFilterChange?.(e.target.value);
         }}
-        onKeyUp={(e) => {
-          if (e.code === 'Enter') onSearch?.(filter, isSubscribedId);
+        onSearch={() => {
+          if (onSearch) onSearch(filter, isSubscribedId);
+          else onFilterChange?.(filter);
         }}
         placeholder="Search by keyword"
         name="search"
         value={filter}
-      >
-        {!!onSearch && (
-          <IconButton
-            iconType="search"
-            onClick={() => {
-              onSearch?.(filter, isSubscribedId);
-            }}
-          />
-        )}
-      </Text>
+      />
+
       {notificationId && (
         <Checkbox
           name="isSubscribed"
@@ -51,15 +55,6 @@ export const NotificationFilter: React.FC<IAdminFilterProps> = ({
           }}
         />
       )}
-      <IconButton
-        iconType="reset"
-        onClick={() => {
-          setIsSubscribedId(undefined);
-          setFilter('');
-          onFilterChange?.('');
-          onSearch?.('', undefined);
-        }}
-      />
     </Row>
   );
 };

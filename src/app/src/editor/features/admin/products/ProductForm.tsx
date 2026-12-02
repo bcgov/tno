@@ -27,6 +27,7 @@ import { defaultProduct } from './constants';
 import { ProductDetailsForm } from './ProductDetailsForm';
 import { ProductSubRequests } from './ProductSubRequests';
 import { ProductSubscribersForm } from './ProductSubscribersForm';
+import { productValidationSchema } from './productValidationSchema';
 import * as styled from './styled';
 
 /**
@@ -72,61 +73,25 @@ const ProductForm: React.FC = () => {
   );
 
   return (
-    <styled.ProductForm>
-      <IconButton
-        iconType="back"
-        label="Back to Products"
-        className="back-button"
-        onClick={() => {
-          navigate('/admin/products');
-        }}
-      />
+    <styled.ProductForm className={active === 'subscribers' ? 'subscribers-active' : undefined}>
       <FormikForm
         initialValues={Product}
-        onSubmit={(values, { setSubmitting }) => {
-          handleSubmit(values);
-          setSubmitting(false);
-        }}
+        onSubmit={handleSubmit}
+        validationSchema={productValidationSchema}
       >
-        {({ isSubmitting, values, setFieldValue }) => (
-          <Tabs
-            tabs={
-              <>
-                <Tab
-                  label="Product"
-                  onClick={() => {
-                    setActive('Product');
-                  }}
-                  active={active === 'Product'}
-                />
-                <Tab
-                  label="Subscribers"
-                  onClick={() => {
-                    setActive('subscribers');
-                  }}
-                  active={active === 'subscribers'}
-                />
-                <Tab
-                  label="Requests"
-                  onClick={() => {
-                    setActive('Requests');
-                  }}
-                  active={active === 'Requests'}
-                />
-              </>
-            }
-          >
-            <div className="form-container">
-              <Show visible={active === 'Product'}>
-                <ProductDetailsForm />
-              </Show>
-              <Show visible={active === 'subscribers'}>
-                <ProductSubscribersForm />
-              </Show>
-              <Show visible={active === 'Requests'}>
-                <ProductSubRequests />
-              </Show>
-              <Row justifyContent="center" className="form-inputs">
+        {({ isSubmitting, values }) => (
+          <>
+            <Row className="form-actions" gap="1rem" alignItems="center">
+              {' '}
+              <IconButton
+                iconType="back"
+                label="Back to Products"
+                className="back-button"
+                onClick={() => {
+                  navigate('/admin/products');
+                }}
+              />
+              <Row className="form-action-buttons" gap="1rem" justifyContent="flex-end">
                 <Button type="submit" disabled={isSubmitting}>
                   Save
                 </Button>
@@ -136,25 +101,65 @@ const ProductForm: React.FC = () => {
                   </Button>
                 </Show>
               </Row>
-              <Modal
-                headerText="Confirm Removal"
-                body="Are you sure you wish to remove this product?"
-                isShowing={isShowing}
-                hide={toggle}
-                type="delete"
-                confirmText="Yes, Remove It"
-                onConfirm={async () => {
-                  try {
-                    await deleteProduct(Product);
-                    toast.success(`${Product.name} has successfully been deleted.`);
-                    navigate('/admin/products');
-                  } finally {
-                    toggle();
-                  }
-                }}
-              />
-            </div>
-          </Tabs>
+            </Row>
+            <Tabs
+              tabs={
+                <>
+                  <Tab
+                    label="Product"
+                    onClick={() => {
+                      setActive('Product');
+                    }}
+                    active={active === 'Product'}
+                  />
+                  <Tab
+                    label="Subscribers"
+                    onClick={() => {
+                      setActive('subscribers');
+                    }}
+                    active={active === 'subscribers'}
+                  />
+                  <Tab
+                    label="Requests"
+                    onClick={() => {
+                      setActive('Requests');
+                    }}
+                    active={active === 'Requests'}
+                  />
+                </>
+              }
+            >
+              <div className="form-container">
+                <Show visible={active === 'Product'}>
+                  <ProductDetailsForm />
+                </Show>
+                <Show visible={active === 'subscribers'}>
+                  <ProductSubscribersForm key={values.id} />
+                </Show>
+                <Show visible={active === 'Requests'}>
+                  <ProductSubRequests />
+                </Show>
+
+                <Modal
+                  headerText="Confirm Removal"
+                  body="Are you sure you wish to remove this product?"
+                  isShowing={isShowing}
+                  hide={toggle}
+                  type="delete"
+                  confirmText="Yes, Remove It"
+                  onConfirm={async () => {
+                    try {
+                      await deleteProduct(Product);
+                      toast.success(`${Product.name} has successfully been deleted.`);
+                      navigate('/admin/products');
+                    } finally {
+                      toggle();
+                    }
+                  }}
+                />
+              </div>
+            </Tabs>
+          </>
         )}
       </FormikForm>
     </styled.ProductForm>

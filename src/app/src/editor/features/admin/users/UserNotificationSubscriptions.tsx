@@ -2,7 +2,17 @@ import { useFormikContext } from 'formik';
 import React from 'react';
 
 import { useUsers } from '@/editor/store/hooks/admin';
-import { formatDate, Grid, Link, type IUserModel, type IUserNotificationModel } from '@/shared';
+import {
+  Button,
+  formatDate,
+  Grid,
+  Link,
+  Show,
+  type IUserModel,
+  type IUserNotificationModel,
+} from '@/shared';
+
+import { useUserSubscriptions } from './hooks/useUserSubscriptions';
 
 /** A notification subscription, which belongs to a distribution list when 'userId' is not the user's. */
 type IUserNotificationSubscription = IUserNotificationModel & { userId: number };
@@ -11,24 +21,24 @@ export const UserNotificationSubscriptions: React.FC = () => {
   const { values } = useFormikContext<IUserModel>();
   const [, { getUserNotificationSubscriptions }] = useUsers();
 
-  const [subscriptions, setSubscriptions] = React.useState<IUserNotificationSubscription[]>([]);
-
-  React.useEffect(() => {
-    if (subscriptions.length === 0 && values.id) {
-      getUserNotificationSubscriptions(values.id)
-        .then((data) => {
-          setSubscriptions(data as IUserNotificationSubscription[]);
-        })
-        .catch(() => {});
-    }
-  }, [getUserNotificationSubscriptions, subscriptions.length, values.id]);
+  const { subscriptions, isLoading, error, retry } =
+    useUserSubscriptions<IUserNotificationSubscription>(
+      values.id,
+      values.version,
+      async (id) => (await getUserNotificationSubscriptions(id)) as IUserNotificationSubscription[],
+    );
 
   return (
     <div className="subscriber-list">
+      <Show visible={error}>
+        <div role="alert">
+          Unable to load subscriptions. <Button onClick={retry}>Retry</Button>
+        </div>
+      </Show>
       <Grid
+        isLoading={isLoading}
         items={subscriptions}
         showPaging={false}
-        onSortChange={async (column, direction) => {}}
         renderHeader={() => [
           { name: 'notification.name', label: 'Name' },
           { name: 'userId', label: 'Received through' },

@@ -1,13 +1,12 @@
 import React, { useState } from 'react';
 
+import { ClearableFilterText } from '@/editor/components/formpage/ClearableFilterText';
 import { useWorkOrders } from '@/editor/store/hooks/admin';
 import {
   FieldSize,
   getEnumStringOptions,
-  IconButton,
   Row,
   Select,
-  Text,
   WorkOrderStatusName,
   WorkOrderTypeName,
 } from '@/shared';
@@ -27,25 +26,9 @@ export const WorkOrderListFilter: React.FC<IWorkOrderFilterProps> = () => {
   const statusOptions = getEnumStringOptions(WorkOrderStatusName);
   const typeOptions = getEnumStringOptions(WorkOrderTypeName);
 
-  /** Handle enter key pressed for workOrder filter */
-  React.useEffect(() => {
-    const keyDownHandler = (event: KeyboardEvent) => {
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        storeFilter(filter);
-      }
-    };
-
-    document.addEventListener('keydown', keyDownHandler);
-
-    return () => {
-      document.removeEventListener('keydown', keyDownHandler);
-    };
-  }, [filter, storeFilter]);
-
   return (
     <styled.WorkOrderListFilter>
-      <Row className="filter-bar" justifyContent="center">
+      <Row className="filter-bar field-row" gap="1rem" justifyContent="center">
         <Select
           name="workType"
           options={typeOptions}
@@ -68,23 +51,17 @@ export const WorkOrderListFilter: React.FC<IWorkOrderFilterProps> = () => {
             setFilter({ ...filter, status: e.value ?? '' });
           }}
         />
-        <Text
+        <ClearableFilterText
           onChange={(e) => {
             setFilter({ ...filter, keyword: e.target.value });
           }}
           placeholder="Search by keyword"
           name="keyword"
           value={filter.keyword}
-        />
-        <IconButton
-          iconType="search"
-          onClick={() => {
+          onSearch={() => {
             storeFilter(filter);
           }}
-        />
-        <IconButton
-          iconType="reset"
-          onClick={() => {
+          onClear={() => {
             setFilter({
               sort: [],
               keyword: '',

@@ -6476,8 +6476,7 @@ namespace TNO.DAL.Migrations
                     b.Property<string>("Value")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)")
+                        .HasColumnType("text")
                         .HasColumnName("value")
                         .HasDefaultValueSql("''");
 

@@ -19,6 +19,7 @@ import { Header } from '@/subscriber/components/header';
 import { Modal } from '@/subscriber/components/modal';
 import { Navbar } from '@/subscriber/components/navbar';
 import { navbarOptions } from '@/subscriber/components/navbar/NavbarItems';
+import { FeatureAccessProvider } from '@/subscriber/features/features/FeatureAccess';
 import { UnauthenticatedHome, UserInfo } from '@/subscriber/features/login';
 import { useToastError } from '@/subscriber/store/hooks';
 import { useApiHub } from '@/subscriber/store/hooks/signalr';
@@ -118,71 +119,73 @@ export const DefaultLayout: React.FC<ILayoutProps> = ({ children, ...rest }) => 
   hub.useHubEffect(MessageTargetKey.LiveKeywordAlert, onLiveKeywordAlert);
 
   return (
-    <styled.Layout
-      className={`${!keycloak.authenticated && 'unauth'} ${!!popout && 'popout'}`}
-      {...rest}
-    >
-      <UserInfo />
-      <Show visible={keycloak.authenticated}>
-        <Show visible={keycloak.hasClaim() && !popout}>
-          <div className="grid-container">
-            <div className="nav-bar">
-              <Navbar
-                options={navbarOptions.filter(
-                  (o) => !o.claims?.length || keycloak.hasClaim(o.claims),
-                )}
-              />
+    <FeatureAccessProvider>
+      <styled.Layout
+        className={`${!keycloak.authenticated && 'unauth'} ${!!popout && 'popout'}`}
+        {...rest}
+      >
+        <UserInfo />
+        <Show visible={keycloak.authenticated}>
+          <Show visible={keycloak.hasClaim() && !popout}>
+            <div className="grid-container">
+              <div className="nav-bar">
+                <Navbar
+                  options={navbarOptions.filter(
+                    (o) => !o.claims?.length || keycloak.hasClaim(o.claims),
+                  )}
+                />
+              </div>
+              <div className="search-bar">
+                <BasicSearch />
+              </div>
+              <Header showLogo showProfile />
+              <LayoutErrorBoundary>
+                <main>
+                  <Outlet />
+                </main>
+              </LayoutErrorBoundary>
             </div>
-            <div className="search-bar">
-              <BasicSearch />
-            </div>
-            <Header showLogo showProfile />
+          </Show>
+          <Show visible={!!popout}>
             <LayoutErrorBoundary>
               <main>
                 <Outlet />
               </main>
             </LayoutErrorBoundary>
+          </Show>
+          <Show visible={!keycloak.hasClaim()}>
+            <LayoutErrorBoundary>
+              <main>
+                <Outlet />
+              </main>
+            </LayoutErrorBoundary>
+          </Show>
+        </Show>
+        <Show visible={!keycloak.authenticated}>
+          <div className="main-window">
+            <main>
+              <UnauthenticatedHome />
+            </main>
           </div>
         </Show>
-        <Show visible={!!popout}>
-          <LayoutErrorBoundary>
-            <main>
-              <Outlet />
-            </main>
-          </LayoutErrorBoundary>
-        </Show>
-        <Show visible={!keycloak.hasClaim()}>
-          <LayoutErrorBoundary>
-            <main>
-              <Outlet />
-            </main>
-          </LayoutErrorBoundary>
-        </Show>
-      </Show>
-      <Show visible={!keycloak.authenticated}>
-        <div className="main-window">
-          <main>
-            <UnauthenticatedHome />
-          </main>
-        </div>
-      </Show>
-      <Modal
-        headerText={systemMessage?.name ?? 'System Message'}
-        body={systemMessage?.message}
-        isShowing={showSystemMessage}
-        onClose={toggleSystemMessage}
-        type="custom"
-        customButtons={
-          <Button
-            variant="secondary"
-            onClick={() => {
-              toggleSystemMessage();
-            }}
-          >
-            Okay
-          </Button>
-        }
-      />
-    </styled.Layout>
+        <Modal
+          headerText={systemMessage?.name ?? 'System Message'}
+          body={systemMessage?.message}
+          isShowing={showSystemMessage}
+          onClose={toggleSystemMessage}
+          type="custom"
+          customButtons={
+            <Button
+              variant="secondary"
+              onClick={() => {
+                toggleSystemMessage();
+              }}
+            >
+              Okay
+            </Button>
+          }
+        />
+      </styled.Layout>
+    </FeatureAccessProvider>
   );
 };

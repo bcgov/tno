@@ -1,3 +1,4 @@
+using TNO.API.Filters;
 using System.Net;
 using System.Net.Mime;
 using Microsoft.AspNetCore.Mvc;
@@ -18,6 +19,8 @@ namespace TNO.API.Areas.Subscriber.Controllers;
 /// LiveEventController class, provides endpoints for subscribers to follow live events.
 /// </summary>
 [ClientRoleAuthorize(ClientRole.Subscriber)]
+[SubscriberFeature("liveEvents")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ApiController]
 [Area("subscriber")]
 [ApiVersion("1.0")]

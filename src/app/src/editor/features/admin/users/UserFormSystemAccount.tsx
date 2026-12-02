@@ -36,8 +36,8 @@ export const UserFormSystemAccount: React.FC = () => {
   }, [roles]);
 
   return (
-    <div className="form-container">
-      <Section className="frm-in">
+    <div className="form-container user-details user-details-columns">
+      <Section className="frm-in account-information">
         <label>Account Information</label>
         <FormikSelect
           name="accountType"
@@ -75,6 +75,9 @@ export const UserFormSystemAccount: React.FC = () => {
           <FormikText name="key" label="Key" tooltip="Keycloak UID reference" disabled />
         )}
         <FormikTextArea name="note" label="Note" />
+      </Section>
+      <Section className="frm-in">
+        <label>Permissions</label>
         <FormikSelect
           label="Roles"
           name="roles"

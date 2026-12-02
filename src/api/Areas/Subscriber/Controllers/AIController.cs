@@ -1,3 +1,4 @@
+using TNO.API.Filters;
 using System.ClientModel;
 using System.Net;
 using System.Net.Mime;
@@ -16,6 +17,8 @@ namespace TNO.API.Areas.Subscriber.Controllers;
 /// AIController class, provides AI analysis endpoints for the subscriber area.
 /// </summary>
 [ClientRoleAuthorize(ClientRole.Administrator)]
+[SubscriberFeature("aiAnalysis")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ApiController]
 [Area("subscriber")]
 [ApiVersion("1.0")]

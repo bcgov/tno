@@ -4,10 +4,10 @@ import {
   CellEllipsis,
   Checkbox,
   EmailSendToName,
-  FormikSelect,
   getEnumStringOptions,
   Grid,
   ProductRequestStatusName,
+  Select,
   SortDirection,
   type IProductModel,
   type IUserFilter,
@@ -26,7 +26,7 @@ export interface IProductEveningOverviewSubscribersFormProps {
 export const ProductEveningOverviewSubscribersForm: React.FC<
   IProductEveningOverviewSubscribersFormProps
 > = ({ users, page, quantity, total, setFilter }) => {
-  const { values, setFieldValue } = useFormikContext<IProductModel>();
+  const { values, setFieldValue, isSubmitting } = useFormikContext<IProductModel>();
   const sendToOptions = getEnumStringOptions(EmailSendToName);
 
   return (
@@ -36,8 +36,8 @@ export const ProductEveningOverviewSubscribersForm: React.FC<
       itemsPerPage={quantity}
       totalItems={total}
       showPaging
-      onNavigatePage={async (page) => {
-        setFilter((filter) => ({ ...filter, page }));
+      onNavigatePage={async (pageIndex) => {
+        setFilter((filter) => ({ ...filter, page: pageIndex + 1 }));
       }}
       onQuantityChange={async (quantity) => {
         setFilter((filter) => ({ ...filter, page: 1, quantity }));
@@ -57,9 +57,10 @@ export const ProductEveningOverviewSubscribersForm: React.FC<
         { name: 'firstName', label: 'First Name', size: '17%', sortable: true },
         { name: 'email', label: 'Email', size: '40%', sortable: true },
       ]}
-      renderColumns={(row: IUserProductModel, rowIndex) => {
+      renderColumns={(row: IUserProductModel) => {
         return [
           <Checkbox
+            disabled={isSubmitting}
             key="1"
             name={`chk-${row.userId}`}
             checked={row.isSubscribed}
@@ -79,14 +80,15 @@ export const ProductEveningOverviewSubscribersForm: React.FC<
               } else setFieldValue('subscribers', [subscription, ...values.subscribers]);
             }}
           />,
-          <FormikSelect
+          <Select
+            isDisabled={isSubmitting}
             key="2"
-            name={`subscribers.${rowIndex}.sendTo`}
+            name={`subscriber-${row.userId}-sendTo`}
             options={sendToOptions}
             value={sendToOptions.find((o) => o.value === row.sendTo) ?? ''}
             onChange={(e) => {
               const option = e as OptionItem;
-              const subscription = { ...row, isSubscribed: true, sendTo: option.value };
+              const subscription = { ...row, sendTo: option.value };
               if (values.subscribers.some((u) => u.userId === row.userId)) {
                 setFieldValue(
                   'subscribers',

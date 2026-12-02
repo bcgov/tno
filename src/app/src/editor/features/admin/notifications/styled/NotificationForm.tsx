@@ -1,8 +1,11 @@
 import styled from 'styled-components';
 
 import { FormPage } from '@/editor/components/formpage';
+import { subscriberPageLayout } from '@/editor/components/formpage/subscriberPageLayout';
 
 export const NotificationForm = styled(FormPage)`
+  ${subscriberPageLayout}
+
   display: flex;
   flex-direction: column;
 
@@ -70,11 +73,6 @@ export const NotificationForm = styled(FormPage)`
 
   .grid {
     margin-bottom: 1rem;
-  }
-
-  .checkbox-filter {
-    margin-left: 0.1em;
-    margin-right: 1em;
   }
 
   .distribution {

@@ -1,6 +1,8 @@
-import { Navigate } from 'react-router';
+import { Navigate, useLocation } from 'react-router';
 
 import { Claim, NotAuthorized, Role, useKeycloakWrapper } from '@/shared';
+import { featureForPath } from '@/shared/features/subscriberFeatures';
+import { FeatureGate } from '@/subscriber/features/features/FeatureAccess';
 import { useApp } from '@/subscriber/store/hooks';
 
 /**
@@ -42,6 +44,8 @@ export const PrivateRoute = ({
   element,
   children,
 }: IPrivateRouteProps) => {
+  const { pathname } = useLocation();
+  const feature = featureForPath(pathname);
   const keycloak = useKeycloakWrapper();
   const [{ userInfo }] = useApp();
 
@@ -60,5 +64,6 @@ export const PrivateRoute = ({
       </div>
     );
   }
-  return element ? element : <>{children}</>;
+  const content = element ?? children;
+  return feature ? <FeatureGate feature={feature}>{content}</FeatureGate> : <>{content}</>;
 };

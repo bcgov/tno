@@ -40,6 +40,8 @@ const EventOfTheDayList = lazy(
   async () => await import('@/editor/features/admin/event-of-the-day/EventOfTheDayList'),
 );
 
+const FeaturesPage = lazy(async () => await import('@/editor/features/features/FeaturesPage'));
+
 export interface IAppRouter {
   name: string;
 }
@@ -67,6 +69,10 @@ export const AppRouter: React.FC<IAppRouter> = ({ name }) => {
       <Routes>
         <Route path="/" element={<DefaultLayout name={name} />}>
           <Route path="/" element={<Navigate to="/contents" />} />
+          <Route
+            path="features"
+            element={<PrivateRoute claims={Claim.administrator} element={<FeaturesPage />} />}
+          />
           <Route path="login" element={<Login />} />
           <Route path="welcome" element={<AccessRequest />} />
           <Route path="access/request" element={<AccessRequest />} />

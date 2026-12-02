@@ -4,11 +4,7 @@ import { useNavigate, useParams } from 'react-router';
 import { Col, IContentModel, Row, Show } from '@/shared';
 import { ViewOptions } from '@/subscriber/components/content-list';
 import { FilterOptions, FilterOptionsProvider } from '@/subscriber/components/media-type-filters';
-import {
-  INavbarOptionItem,
-  NavbarOptions,
-  navbarOptions,
-} from '@/subscriber/components/navbar/NavbarItems';
+import { INavbarOptionItem, NavbarOptions } from '@/subscriber/components/navbar/NavbarItems';
 import { PageSection } from '@/subscriber/components/section';
 import { TopDomains } from '@/subscriber/components/top-domains';
 import { Commentary } from '@/subscriber/features/commentary';
@@ -29,6 +25,7 @@ import { TopStories } from '@/subscriber/features/top-stories';
 import { useContent } from '@/subscriber/store/hooks';
 import useMobile from '@/subscriber/store/hooks/app/useMobile';
 
+import { findLandingItem } from './findLandingItem';
 import * as styled from './styled';
 
 /**
@@ -37,9 +34,7 @@ import * as styled from './styled';
  */
 export const Landing: React.FC = () => {
   const { id, popout } = useParams();
-  const [activeItem, setActiveItem] = React.useState<INavbarOptionItem | undefined>(
-    NavbarOptions.home,
-  );
+  const activeItem = findLandingItem(id);
   const [
     {
       search: { filter },
@@ -50,10 +45,6 @@ export const Landing: React.FC = () => {
   /* active content will be stored from this context in order to inject into subsequent components */
   const [activeContent, setActiveContent] = React.useState<IContentModel[]>();
   const [isFullScreen, setIsFullScreen] = React.useState(false);
-  /* keep active item in sync with url */
-  React.useEffect(() => {
-    if (id) setActiveItem(navbarOptions.find((item) => item.path.includes(id ?? '')));
-  }, [id]);
 
   const checkFullScreen = React.useCallback((item: INavbarOptionItem | undefined) => {
     return (

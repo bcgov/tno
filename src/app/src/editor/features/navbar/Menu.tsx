@@ -163,6 +163,9 @@ export const Menu: React.FC = () => {
                 </NavDropdown.Item>
               </MenuDropdown>
               <MenuDropdown title="System Settings" claim={Claim.administrator}>
+                <NavDropdown.Item as={Link} to="/features">
+                  <FaCogs /> Features
+                </NavDropdown.Item>
                 <NavDropdown.Item as={Link} to="/admin/users">
                   <FaUsers /> Manage Users
                 </NavDropdown.Item>

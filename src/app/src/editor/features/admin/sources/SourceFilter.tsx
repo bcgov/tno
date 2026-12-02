@@ -1,6 +1,7 @@
 import React from 'react';
 
-import { IconButton, Row, Text } from '@/shared';
+import { ClearableFilterText } from '@/editor/components/formpage/ClearableFilterText';
+import { Row } from '@/shared';
 
 interface ISourceFilterProps {
   onFilterChange: (value: string) => void;
@@ -9,8 +10,8 @@ interface ISourceFilterProps {
 export const SourceFilter: React.FC<ISourceFilterProps> = ({ onFilterChange }) => {
   const [filter, setFilter] = React.useState<string>('');
   return (
-    <Row className="filter" justifyContent="center">
-      <Text
+    <Row className="filter field-row" gap="1rem" justifyContent="center">
+      <ClearableFilterText
         name="search"
         placeholder="Search by keyword"
         onChange={(e) => {
@@ -18,10 +19,8 @@ export const SourceFilter: React.FC<ISourceFilterProps> = ({ onFilterChange }) =
           onFilterChange(e.target.value);
         }}
         value={filter}
-      />
-      <IconButton
-        iconType="reset"
-        onClick={() => {
+        onSearch={() => onFilterChange(filter)}
+        onClear={() => {
           setFilter('');
           onFilterChange('');
         }}
