@@ -781,6 +781,8 @@ podsApi=$(getPods api statefulset $env)
 podsApiServices=$(getPods api-services deployment $env)
 podsFFmpeg=$(getPods ffmpeg-service deployment $env)
 podsTranscription=$(getPods transcription-service deployment $env)
+# Live Events: one replica at most, it owns the live-audio topic.
+podsLiveTranscription=$(getPods live-transcription-service deployment $env)
 
 # Kafka Consumers - Stateless (8 services)
 podsFolderCollection=$(getPods folder-collection-service deployment $env)
@@ -820,6 +822,7 @@ acr_tag charts-api
 acr_tag api
 acr_tag ffmpeg-service
 acr_tag transcription-service
+acr_tag live-transcription-service
 
 # Kafka Consumers (Stateless)
 acr_tag folder-collection-service
@@ -861,6 +864,7 @@ scale nginx-subscriber $podsNginxSubscriber deployment $env
 scale charts-api $podsCharts deployment $env
 scale ffmpeg-service $podsFFmpeg deployment $env
 scale transcription-service $podsTranscription deployment $env
+scale live-transcription-service $podsLiveTranscription deployment $env
 
 # Kafka Consumers
 scale folder-collection-service $podsFolderCollection deployment $env
