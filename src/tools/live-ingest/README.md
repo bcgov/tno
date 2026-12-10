@@ -60,6 +60,9 @@ docker compose -f docker-compose.yml -f docker-compose.override.yml \
   --profile live-simulator up -d --build live-ingest-simulator
 ```
 
+To stream a real online station instead of generated speech, use the `capture` service
+([`src/services/capture`](../../services/capture/README.md)).
+
 Locally the `live-transcription` service recognizes speech offline with Vosk
 (`Service__Recognizer=Vosk`) because there is no Azure Speech key, and audio is stored in the
 `tno-live-data` volume because there is no S3.

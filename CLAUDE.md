@@ -148,6 +148,8 @@ Locally there is no S3, Azure Speech key or Mac: live media goes to the `tno-liv
 (`LiveMedia:FilePath`; S3 only when `LiveMedia:S3:*` is set), speech is recognized offline by Vosk
 (`Service__Recognizer=Vosk`), and the `live-ingest-simulator` service (profile `live-simulator`,
 `src/tools/live-ingest`) streams generated speech like the Mac does.
+To test with real speech, the `capture` service (profile `capture`, `src/services/capture`) streams an
+online radio station instead: `bash do docker up -n capture`.
 
 ### AI Analysis (subscriber `/ai`)
 
