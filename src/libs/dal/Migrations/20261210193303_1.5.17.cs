@@ -15,6 +15,17 @@ namespace TNO.DAL.Migrations
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             PreUp(migrationBuilder);
+            migrationBuilder.AlterColumn<string>(
+                name: "value",
+                table: "setting",
+                type: "text",
+                nullable: false,
+                defaultValueSql: "''",
+                oldClrType: typeof(string),
+                oldType: "character varying(500)",
+                oldMaxLength: 500,
+                oldDefaultValueSql: "''");
+
             migrationBuilder.AlterColumn<long>(
                 name: "content_id",
                 table: "notification_instance",
@@ -373,6 +384,17 @@ namespace TNO.DAL.Migrations
             migrationBuilder.DropColumn(
                 name: "live_keyword_alert_id",
                 table: "notification_instance");
+
+            migrationBuilder.AlterColumn<string>(
+                name: "value",
+                table: "setting",
+                type: "character varying(500)",
+                maxLength: 500,
+                nullable: false,
+                defaultValueSql: "''",
+                oldClrType: typeof(string),
+                oldType: "text",
+                oldDefaultValueSql: "''");
 
             migrationBuilder.AlterColumn<long>(
                 name: "content_id",
