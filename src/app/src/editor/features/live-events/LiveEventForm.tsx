@@ -31,6 +31,7 @@ import {
 import { dayjs } from '@/shared/utils/date';
 
 import { defaultLiveEvent } from './constants';
+import { FormikClearableDateTime } from './FormikClearableDateTime';
 import { LiveKeywordGroups } from './LiveKeywordGroups';
 import * as styled from './styled';
 
@@ -237,12 +238,8 @@ const LiveEventForm: React.FC = () => {
                     required
                   />
                   <Row gap="1rem">
-                    <FormikText
-                      name="scheduledStart"
-                      label="Scheduled start"
-                      type="datetime-local"
-                    />
-                    <FormikText name="scheduledEnd" label="Scheduled end" type="datetime-local" />
+                    <FormikClearableDateTime name="scheduledStart" label="Scheduled start" />
+                    <FormikClearableDateTime name="scheduledEnd" label="Scheduled end" />
                   </Row>
                   <FormikCheckbox
                     name="saveAsContent"
