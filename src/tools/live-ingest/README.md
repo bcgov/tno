@@ -35,6 +35,24 @@ reconfigure, update, restart, stop or uninstall.
 
 To update FFmpeg, change the URLs and the four SHA-256 values at the top of `build-package.sh`.
 
+## Package for older Macs (OS X 10.7 to macOS 11)
+
+The standard package's FFmpeg needs macOS 12. `package-legacy/build-package.sh` builds
+`MMI-Live-Ingest-Older-Mac-<date>-<commit>.zip` for Macs that cannot be upgraded. Those macOS
+versions cannot reach MMI with their own TLS, and MacPorts' FFmpeg has no avfoundation input on
+Lion, so its installer:
+
+1. requires Apple's Command Line Tools (10.7/10.8: a manual download with an Apple ID);
+2. installs the bundled MacPorts installer for that macOS version (pinned SHA-256), then
+   `port install ffmpeg sox curl curl-ca-bundle` (administrator password; MacPorts needs rsync,
+   TCP 873, for `selfupdate`);
+3. configures the environment, key and a Core Audio input listed by `sox`, which records it
+   (`SOX_DEVICE`); `live-ingest.sh` pipes sox's raw PCM into FFmpeg;
+4. optionally turns off sleep and turns on restart after a power failure (`pmset`), then
+   installs the launch agent with `launchctl load`.
+
+These macOS versions get no security updates; replace the Mac when possible.
+
 ## Set up the Mac Mini by hand
 
 1. **Hardware.** Connect the feed (mixer / line out) to the audio input. Mac Minis from 2018 on
