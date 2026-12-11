@@ -1,11 +1,12 @@
 #!/bin/bash
 # Streams CAPTURE_URL to the Live Events ingest endpoint through live-ingest.sh.
 #   CAPTURE_URL       the online audio source, e.g. https://.../stream.mp3
-#   LIVE_INGEST_URL   the ingest endpoint, e.g. http://nginx:80/api/live/ingest
+#   LIVE_INGEST_URL   the ingest endpoint (default: the local nginx, http://nginx:80/api/live/ingest);
+#                     an OpenShift environment is https://<api host>/api/live/ingest
 #   LIVE_INGEST_KEY   the live source's ingest key (Content Configuration > Live Sources)
 set -euo pipefail
 : "${CAPTURE_URL:?CAPTURE_URL is required}"
-: "${LIVE_INGEST_URL:?LIVE_INGEST_URL is required}"
+export LIVE_INGEST_URL="${LIVE_INGEST_URL:-http://nginx:80/api/live/ingest}"
 : "${LIVE_INGEST_KEY:?LIVE_INGEST_KEY is required}"
 case "$CAPTURE_URL" in
   *[[:space:]]*) echo "CAPTURE_URL must not contain spaces" >&2; exit 1 ;;

@@ -1,7 +1,8 @@
 # Live Events capture (local)
 
-**Local development only.** Streams an online audio source, such as an internet radio station, to
-the [Live Events](../../../docs/planning/live-events/README.md) ingest endpoint so you can test
+**A local development tool** (never deployed). Streams an online audio source, such as an
+internet radio station, to the [Live Events](../../../docs/planning/live-events/README.md) ingest
+endpoint (local or an OpenShift environment) so you can test
 live transcription, keyword alerts and the subscriber `/live-events/:id` page with real speech. In
 production the Mac Mini does this from its audio input ([`src/tools/live-ingest`](../../tools/live-ingest/README.md)).
 
@@ -42,5 +43,7 @@ stopping the capture eventually ends the event.
 ## Notes
 
 - The container runs as uid 10001 with a read-only root filesystem and no capabilities.
-- `CAPTURE_INGEST_URL` in the root `.env` overrides the ingest endpoint.
+- `LIVE_INGEST_URL` in `.env` sends the audio somewhere other than the local nginx, e.g. OpenShift
+  DEV: `LIVE_INGEST_URL=https://tno-dev.apps.silver.devops.gov.bc.ca/api/live/ingest`. The key
+  must then be one created in that environment (each environment has its own live sources).
 - Respect the station's terms of use; this is for local testing only and is never deployed.

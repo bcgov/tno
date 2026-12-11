@@ -342,7 +342,7 @@ services:
 
   # Captures an online audio stream (e.g. a radio station) for Live Events, like the Mac Mini does.
   # Local only, never in a shared profile: start it with `bash do docker up -n capture`.
-  # Set CAPTURE_URL and LIVE_INGEST_KEY in src/services/capture/.env (see its README).
+  # Set CAPTURE_URL, LIVE_INGEST_KEY and optionally LIVE_INGEST_URL in src/services/capture/.env (see its README).
   capture:
     image: tno:capture
     profiles:
@@ -356,8 +356,6 @@ services:
     env_file:
       - path: src/services/capture/.env
         required: false
-    environment:
-      LIVE_INGEST_URL: ${CAPTURE_INGEST_URL:-http://nginx:80/api/live/ingest}
     read_only: true
     cap_drop:
       - ALL
