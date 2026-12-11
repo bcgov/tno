@@ -26,6 +26,8 @@ Install
    - the audio input to capture.
 4. When macOS asks whether Terminal may use the microphone, click Allow. The installer records
    five seconds to check that sound is coming in.
+5. When macOS asks whether "MMI Live Ingest" may access the microphone, click OK, then press
+   Return in the installer. This is the background capture; without it MMI receives silence.
 
 The installer needs no administrator password. It installs into your user account:
   ~/Library/Application Support/MMI Live Ingest   FFmpeg, the capture script, the configuration
@@ -38,8 +40,8 @@ Set up the Mac
   "Start up automatically after a power failure".
 - System Settings > Users & Groups: turn on automatic login for the user that runs the capture
   (the capture runs while that user is logged in).
-- System Settings > Privacy & Security > Microphone: Terminal (and, if listed, ffmpeg or bash)
-  must be allowed.
+- System Settings > Privacy & Security > Microphone: "MMI Live Ingest" must be on (Terminal is
+  only needed for the installer's test).
 
 Check, change or remove it
 --------------------------
@@ -53,7 +55,10 @@ Problems
 - "The server rejected the key": the key was replaced or the live source was disabled. Ask an
   MMI administrator for the current key and choose "Change the configuration".
 - The input is silent: check the cable, the mixer output level and the chosen input.
-- FFmpeg could not open the audio input: allow microphone access (see above), then Restart.
+- MMI receives silence, or FFmpeg could not open the audio input: turn on "MMI Live Ingest" in
+  Privacy & Security > Microphone (see above), then Restart.
+- The input level in System Settings > Sound > Input should peak at about two-thirds; at the
+  maximum the audio distorts.
 - Last audio is old in MMI: check the network or proxy to the MMI server, then the log.
 
 FFmpeg is included under the GNU GPL version 3; see the licenses folder.

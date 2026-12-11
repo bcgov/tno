@@ -28,6 +28,9 @@ CONFIG="$APP_DIR/live-ingest.conf"
 LOG_DIR="$HOME/Library/Logs/MMI Live Ingest"
 LOG="$LOG_DIR/live-ingest.log"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+# The capture runs inside this small app so macOS can ask for, and remember, microphone access.
+# A background job that is not an app (bash, caffeinate) is silently given silence instead.
+CAPTURE_APP="$APP_DIR/MMI Live Ingest.app"
 DOMAIN="gui/$(id -u)"
 
 # The ingest endpoint of each environment.
@@ -232,12 +235,17 @@ choose_key() {
   done
 }
 
-# Lists the avfoundation audio inputs as "index<TAB>name" lines.
+# Lists the avfoundation audio inputs as "index<TAB>name" lines. A line looks like
+#   [AVFoundation indev @ 0x...] [0] USB Audio  [uid:AppleUSBAudioEngine:...] [serial:...]
+# so the index is the first "[N]" after FFmpeg's prefix (a device's uid can contain "] [" too),
+# and the uid details are dropped from the name.
 list_audio_devices() {
   "$BIN_DIR/ffmpeg" -hide_banner -f avfoundation -list_devices true -i "" 2>&1 |
-    awk '/AVFoundation audio devices/ {audio=1; next} audio && /\[[0-9]+\]/ {
-      line=$0; sub(/^.*\] \[/, "", line); idx=line; sub(/\].*$/, "", idx); name=line; sub(/^[0-9]+\] /, "", name);
-      print idx "\t" name }'
+    awk '/AVFoundation audio devices/ {audio=1; next}
+      audio && match($0, /\] \[[0-9]+\] /) {
+        rest=substr($0, RSTART+3); idx=rest; sub(/\].*$/, "", idx)
+        name=rest; sub(/^[0-9]+\] /, "", name); sub(/ +\[uid:.*$/, "", name)
+        print idx "\t" name }'
 }
 
 choose_device() {
@@ -301,15 +309,40 @@ LIVE_INGEST_URL=$INGEST_URL
 LIVE_INGEST_KEY=$INGEST_KEY
 AUDIO_DEVICE=$AUDIO_DEVICE
 SEGMENT_SECONDS=2
-# A new HTTPS connection for each upload; OpenShift drops reused connections.
-HTTP_PERSISTENT=0
 EOF
   mv -f "$tmp" "$CONFIG"
   ok "Configuration saved."
 }
 
+# Checks that the bundled FFmpeg (not just curl) can open an HTTPS connection to MMI: they use
+# different TLS libraries and certificate stores. Uses the same certificate bundle as
+# live-ingest.sh. The health endpoint is not media, so FFmpeg reports invalid data once connected;
+# a TLS or network failure is reported differently.
+check_ffmpeg_https() {
+  local health output cert=""
+  health="${INGEST_URL%/live/ingest}/health"
+  [ -f /etc/ssl/cert.pem ] && cert=/etc/ssl/cert.pem
+  output=$(SSL_CERT_FILE="${SSL_CERT_FILE:-$cert}" "$BIN_DIR/ffmpeg" -hide_banner -v error \
+    -rw_timeout 20000000 -i "$health" -f null - 2>&1)
+  if printf '%s\n' "$output" | grep -qiE 'certificate|ssl|tls|handshake'; then
+    fail "FFmpeg cannot make a secure connection to MMI:"
+    printf '%s\n' "$output" | head -3 | sed 's/^/    /'
+    return 1
+  fi
+  if printf '%s\n' "$output" | grep -qiE 'connection refused|timed out|resolve|unreachable|network is'; then
+    fail "FFmpeg cannot reach MMI (network, proxy or firewall):"
+    printf '%s\n' "$output" | head -3 | sed 's/^/    /'
+    return 1
+  fi
+  ok "FFmpeg can connect securely to MMI."
+}
+
 configure() {
   choose_url
+  check_ffmpeg_https || {
+    read -r -p "  Continue anyway? [y/N] " answer
+    case "$answer" in [Yy]*) ;; *) pause_exit 1 ;; esac
+  }
   choose_key
   choose_device
   test_audio || {
@@ -320,7 +353,42 @@ configure() {
 }
 
 # ---------------------------------------------------------------------------------------------
+# The capture app
+
+# Builds "MMI Live Ingest.app": an AppleScript applet that runs the capture script. macOS asks once
+# whether it may use the microphone and remembers the answer; it then appears in System Settings >
+# Privacy & Security > Microphone. Rebuilding it (an update) may make macOS ask again.
+create_app() {
+  local script plist command
+  # Single-quoted paths for the shell; the paths never contain a single quote under ~/Library.
+  command="/usr/bin/caffeinate -i /usr/bin/env LIVE_INGEST_CONFIG='$CONFIG' PATH='$BIN_DIR:/usr/bin:/bin'"
+  command="$command /bin/bash '$APP_DIR/live-ingest.sh' >> '$LOG' 2>&1"
+  script=$(mktemp)
+  printf 'do shell script "%s"\n' "$command" >"$script"
+  rm -rf "$CAPTURE_APP"
+  if ! osacompile -o "$CAPTURE_APP" "$script"; then
+    rm -f "$script"
+    fail "Could not build the capture app (osacompile)."
+    pause_exit 1
+  fi
+  rm -f "$script"
+  plist="$CAPTURE_APP/Contents/Info.plist"
+  plutil -replace CFBundleIdentifier -string "$LABEL" "$plist"
+  plutil -replace CFBundleName -string "MMI Live Ingest" "$plist"
+  plutil -replace NSMicrophoneUsageDescription -string \
+    "MMI Live Ingest sends this Mac's audio input to MMI Live Events." "$plist"
+  # A background app: no Dock icon or menu bar.
+  plutil -replace LSUIElement -bool true "$plist"
+  codesign --force --deep --sign - "$CAPTURE_APP" 2>/dev/null || {
+    fail "Could not sign the capture app."
+    pause_exit 1
+  }
+  ok "Built $CAPTURE_APP"
+}
+
+# ---------------------------------------------------------------------------------------------
 # launchd agent
+# (live-ingest.sh runs ffmpeg by name through PATH, so its command line is "ffmpeg -hide_banner ...")
 
 write_agent() {
   mkdir -p "$HOME/Library/LaunchAgents"
@@ -334,11 +402,8 @@ write_agent() {
     <string>$LABEL</string>
     <key>ProgramArguments</key>
     <array>
-      <!-- caffeinate keeps the Mac from idle-sleeping while the capture runs. -->
-      <string>/usr/bin/caffeinate</string>
-      <string>-i</string>
-      <string>/bin/bash</string>
-      <string>$APP_DIR/live-ingest.sh</string>
+      <!-- The app runs the capture script under caffeinate, which keeps the Mac from idle-sleeping. -->
+      <string>$CAPTURE_APP/Contents/MacOS/applet</string>
     </array>
     <key>EnvironmentVariables</key>
     <dict>
@@ -372,7 +437,11 @@ is_loaded() { launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; }
 
 stop_agent() {
   if is_loaded; then launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || launchctl bootout "$DOMAIN" "$PLIST" 2>/dev/null; fi
+  # Stopping the app or script does not always stop the FFmpeg it started; stop them all.
+  pkill -f "$CAPTURE_APP/Contents/MacOS/applet" 2>/dev/null || true
   pkill -f "$APP_DIR/live-ingest.sh" 2>/dev/null || true
+  pkill -f 'ffmpeg -hide_banner -loglevel warning' 2>/dev/null || true
+  sleep 1
 }
 
 start_agent() {
@@ -387,6 +456,18 @@ start_agent() {
   ok "Capture started. It starts again by itself after a restart or a crash."
 }
 
+# The first time the app opens the input, macOS asks for microphone access. The capture is
+# restarted afterwards so it opens the input with the permission.
+grant_microphone() {
+  echo
+  bold "Microphone access"
+  info "macOS may now ask: \"MMI Live Ingest\" would like to access the microphone."
+  info "Click OK (or Allow). If it does not ask, it already has access."
+  info "Check it in System Settings > Privacy & Security > Microphone: MMI Live Ingest must be on."
+  read -r -p "  Press Return when done. " _ || true
+  start_agent
+}
+
 # ---------------------------------------------------------------------------------------------
 # Status
 
@@ -394,7 +475,7 @@ status() {
   echo
   bold "Status"
   if is_loaded; then ok "The capture agent is loaded."; else warn "The capture agent is not running."; fi
-  if pgrep -f "$BIN_DIR/ffmpeg" >/dev/null 2>&1; then ok "FFmpeg is running."; else warn "FFmpeg is not running."; fi
+  if pgrep -f 'ffmpeg -hide_banner -loglevel warning' >/dev/null 2>&1; then ok "FFmpeg is running."; else warn "FFmpeg is not running."; fi
   info "Sending to: $(config_value LIVE_INGEST_URL)"
   info "Audio input: $(config_value AUDIO_DEVICE)"
   info "Log: $LOG"
@@ -430,7 +511,7 @@ check_running() {
     warn "Privacy & Security > Microphone, then choose Restart in this installer."
     return 1
   fi
-  if pgrep -f "$BIN_DIR/ffmpeg" >/dev/null 2>&1; then
+  if pgrep -f 'ffmpeg -hide_banner -loglevel warning' >/dev/null 2>&1; then
     ok "FFmpeg is capturing and sending audio."
   else
     warn "FFmpeg is not running yet. Check the log: $LOG"
@@ -467,7 +548,7 @@ if [ -f "$CONFIG" ] && [ -f "$PLIST" ]; then
   read -r -p "  Choose: " action
   case "$action" in
     1) configure && start_agent && check_running ;;
-    2) install_files && write_agent && start_agent && check_running ;;
+    2) install_files && create_app && write_agent && start_agent && grant_microphone && check_running ;;
     3) start_agent && check_running ;;
     4)
       stop_agent
@@ -481,8 +562,10 @@ fi
 
 install_files
 configure
+create_app
 write_agent
 start_agent
+grant_microphone
 check_running
 echo
 bold "Done."
