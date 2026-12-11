@@ -13,7 +13,29 @@ an editor has a live event running for the source.
 | `ca.bcgov.mmi.live-ingest.plist` | launchd agent that keeps it running |
 | `simulator/` | Local development stand-in for the Mac (Docker), see below |
 
-## Set up the Mac Mini
+## Client package (recommended)
+
+`package/build-package.sh` builds `dist/live-ingest/MMI-Live-Ingest-<date>-<commit>.zip`, a package
+to hand to the client. It contains a double-clickable `Install MMI Live Ingest.command`, this
+`live-ingest.sh`, FFmpeg for Apple Silicon and Intel (Martin Riedl's signed static builds, pinned by
+URL and SHA-256), a client `README.txt` and the FFmpeg GPLv3 licence and source notice.
+
+The installer needs no administrator password and macOS 12 or later. It checks the Mac,
+installs FFmpeg and the capture script under `~/Library/Application Support/MMI Live Ingest`
+(after verifying FFmpeg's checksum and Developer ID signature), and asks for:
+
+1. the environment (production, test, development or another address);
+2. the ingest key, which it checks with a playlist upload the API authenticates and ignores;
+3. the audio input, from the list FFmpeg reports.
+
+It then records five seconds (which triggers the microphone permission prompt and reports the
+level), writes the configuration (mode 600) and a launch agent that runs the capture under
+`caffeinate -i`, and starts it. Running the installer again shows the status and offers to
+reconfigure, update, restart, stop or uninstall.
+
+To update FFmpeg, change the URLs and the four SHA-256 values at the top of `build-package.sh`.
+
+## Set up the Mac Mini by hand
 
 1. **Hardware.** Connect the feed (mixer / line out) to the audio input. Mac Minis from 2018 on
    have no analog input; use a USB audio interface.
