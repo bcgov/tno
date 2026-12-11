@@ -87,6 +87,32 @@ export const LiveEvents = styled(FormPage)`
       font-size: 0.8rem;
       margin-right: 0.5rem;
     }
+
+    /* The line still being recognized; it is replaced when the final line arrives. */
+    .line.interim {
+      font-style: italic;
+      color: #6b6b6b;
+    }
+  }
+
+  .following {
+    color: #6b6b6b;
+    font-size: 0.875rem;
+  }
+
+  .return-to-live {
+    padding: 0.2rem 0.75rem;
+    border: 0;
+    border-radius: 999px;
+    background: ${(props) => props.theme.css.primaryColor};
+    color: #fff;
+    font: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid ${(props) => props.theme.css.primaryColor};
+      outline-offset: 2px;
+    }
   }
 
   .back-button {

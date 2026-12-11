@@ -31,7 +31,8 @@ export const useLiveEvents = () => {
   const api = useApiEditorLiveEvents();
   const dispatch = useAjaxWrapper();
   return React.useMemo(
-    () => withRequestLog(api, dispatch, 'live-events', ['searchUsers']),
+    // Transcript catch-ups happen while an event is followed live; they must not cover the form.
+    () => withRequestLog(api, dispatch, 'live-events', ['searchUsers', 'findTranscripts']),
     [api, dispatch],
   );
 };

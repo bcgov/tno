@@ -68,9 +68,10 @@ export const useApiEditorLiveEvents = (
         `/editor/live-events/${id}/cancel`,
       );
     },
-    findTranscripts: (id: number) => {
+    findTranscripts: (id: number, afterSequence?: number) => {
+      const query = afterSequence !== undefined ? `?afterSequence=${afterSequence}` : '';
       return api.get<never, AxiosResponse<ILiveTranscriptModel[]>, any>(
-        `/editor/live-events/${id}/transcripts`,
+        `/editor/live-events/${id}/transcripts${query}`,
       );
     },
     findKeywordGroups: () => {

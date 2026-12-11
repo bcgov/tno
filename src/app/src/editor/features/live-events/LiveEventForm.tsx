@@ -17,7 +17,6 @@ import {
   IconButton,
   ILiveEventModel,
   ILiveSourceModel,
-  ILiveTranscriptModel,
   LiveEventStatusName,
   Modal,
   OptionItem,
@@ -32,6 +31,8 @@ import { dayjs } from '@/shared/utils/date';
 
 import { defaultLiveEvent } from './constants';
 import { FormikClearableDateTime } from './FormikClearableDateTime';
+import { LiveEventStatusSync } from './LiveEventStatusSync';
+import { LiveEventTranscript } from './LiveEventTranscript';
 import { LiveKeywordGroups } from './LiveKeywordGroups';
 import * as styled from './styled';
 
@@ -60,7 +61,6 @@ const LiveEventForm: React.FC = () => {
   const eventId = Number(id);
   const [event, setEvent] = React.useState<ILiveEventForm>(toForm(defaultLiveEvent));
   const [sources, setSources] = React.useState<ILiveSourceModel[]>([]);
-  const [transcript, setTranscript] = React.useState<ILiveTranscriptModel[]>([]);
   const [active, setActive] = React.useState<'details' | 'transcript' | 'keywords'>('details');
 
   useLoadOnChange('live-sources', () =>
@@ -76,19 +76,6 @@ const LiveEventForm: React.FC = () => {
       .getLiveEvent(eventId)
       .then((response) => setEvent(toForm(response.data)))
       .catch(() => {});
-  });
-
-  const loadTranscript = React.useCallback(() => {
-    if (!eventId) return;
-    api
-      .findTranscripts(eventId)
-      .then((response) => setTranscript(response.data))
-      .catch(() => {});
-  }, [api, eventId]);
-
-  // The transcript is loaded each time its tab opens, so a live event shows its latest lines.
-  useLoadOnChange([active, eventId], () => {
-    if (active === 'transcript') loadTranscript();
   });
 
   const liveSourceOptions = sources.map((s) => new OptionItem(s.name, s.id));
@@ -135,6 +122,7 @@ const LiveEventForm: React.FC = () => {
       >
         {({ isSubmitting, values }) => (
           <Col className="form-inputs" gap="0.5rem">
+            <LiveEventStatusSync />
             <Row className="page-header" justifyContent="space-between" alignItems="center">
               <IconButton
                 iconType="back"
@@ -274,24 +262,7 @@ const LiveEventForm: React.FC = () => {
                   <FormikCheckbox label="Visible to subscribers" name="isEnabled" />
                 </Show>
                 <Show visible={active === 'transcript'}>
-                  <Row justifyContent="space-between" alignItems="center">
-                    <span>
-                      {transcript.length
-                        ? `${transcript.length} lines`
-                        : 'There is no transcript for this event yet.'}
-                    </span>
-                    <IconButton iconType="reset" title="Refresh" onClick={loadTranscript} />
-                  </Row>
-                  <Show visible={!!transcript.length}>
-                    <div className="transcript">
-                      {transcript.map((t) => (
-                        <div key={t.sequence} className="line">
-                          <span className="time">{dayjs(t.startedOn).format('h:mm:ss a')}</span>
-                          {t.text}
-                        </div>
-                      ))}
-                    </div>
-                  </Show>
+                  <LiveEventTranscript />
                 </Show>
                 <Show visible={active === 'keywords'}>
                   <LiveKeywordGroups />
