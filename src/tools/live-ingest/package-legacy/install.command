@@ -368,29 +368,8 @@ write_config() {
   ok "Configuration saved."
 }
 
-# Checks that FFmpeg itself (not just curl) can open an HTTPS connection to MMI: the two use
-# different TLS libraries and certificate stores. The health endpoint is not media, so FFmpeg
-# reports invalid data once connected; a TLS or network failure is reported differently.
-check_ffmpeg_https() {
-  local health output
-  health="${INGEST_URL%/live/ingest}/health"
-  output=$("$FFMPEG" -hide_banner -v error -rw_timeout 20000000 -i "$health" -f null - 2>&1)
-  if printf '%s\n' "$output" | grep -qiE 'certificate|ssl|tls|handshake|gnutls'; then
-    fail "FFmpeg cannot make a secure connection to MMI:"
-    printf '%s\n' "$output" | head -3 | sed 's/^/    /'
-    return 1
-  fi
-  if printf '%s\n' "$output" | grep -qiE 'connection refused|timed out|resolve|unreachable|network is'; then
-    fail "FFmpeg cannot reach MMI (network, proxy or firewall):"
-    printf '%s\n' "$output" | head -3 | sed 's/^/    /'
-    return 1
-  fi
-  ok "FFmpeg can connect securely to MMI."
-}
-
 configure() {
   choose_url
-  check_ffmpeg_https || { ask_yes "Continue anyway?" || pause_exit 1; }
   choose_key
   while true; do
     choose_device

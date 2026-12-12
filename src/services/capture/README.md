@@ -7,8 +7,9 @@ live transcription, keyword alerts and the subscriber `/live-events/:id` page wi
 production the Mac Mini does this from its audio input ([`src/tools/live-ingest`](../../tools/live-ingest/README.md)).
 
 The image runs the Mac Mini's own `live-ingest.sh`, with FFmpeg reading `CAPTURE_URL` instead of
-the microphone. It uploads 2-second AAC segments to `http://nginx:80/api/live/ingest`, sending the
-key in the `X-Live-Ingest-Key` header, and reconnects if the stream drops.
+the microphone. It uploads 2-second AAC segments to `http://nginx:80/api/live/ingest` (or
+`LIVE_INGEST_URL`), sending the key in the `X-Live-Ingest-Key` header, retries each failed upload,
+and reconnects if the stream drops. Segments wait for upload in a `tmpfs` at `/tmp`.
 
 It belongs to the `capture` profile only, so `main`, `all` and `service` never start it.
 

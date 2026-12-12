@@ -50,7 +50,7 @@ reconciled; the product owner chose where they differed.
 | Decision | Choice | Why |
 | --- | --- | --- |
 | Where live transcription runs | **New dedicated service** `src/services/live-transcription` | See "Extend transcription or new service" |
-| Ingest transport | FFmpeg HLS muxer **PUTs ~2 s AAC/MPEG-TS segments** over 443 | Short requests survive route/nginx timeouts, any API pod can accept, segments are directly playable |
+| Ingest transport | FFmpeg writes **~2 s AAC/MPEG-TS segments** to a local spool; an uploader **PUTs each with curl, retrying** over 443 | Short requests survive route/nginx timeouts, any API pod can accept, segments are directly playable; retries survive the router's connection closes |
 | Mac authentication | **Per-source ingest key** in an `X-Live-Ingest-Key` header, stored hashed, rotatable | FFmpeg cannot refresh a JWT; the service account carries Administrator; nothing extra to run on the Mac |
 | Segment storage | **S3** (`S3StorageService`); Kafka carries metadata only | Lifecycle handled by storage; no RWX volume growth |
 | Keyword group ↔ notification | **Reuse `Notification`**: each `LiveKeywordGroup` owns a 1:1 `Notification`; `UserNotification` rows are its subscribers | Distribution lists, vacation mode and admin tooling keep working; one subscription system |
@@ -67,11 +67,11 @@ reconciled; the product owner chose where they differed.
 
 | Transport | Through route + nginx on 443 | Verdict |
 | --- | --- | --- |
-| HLS segment PUT (`-f hls -method PUT`) | Short idempotent requests; request buffering irrelevant; any pod accepts | **Chosen** |
+| HLS segment PUT (`-f hls -method PUT`) | Short idempotent requests; request buffering irrelevant; any pod accepts. But FFmpeg uploads each segment once, and the OpenShift router closes connections every 15–30 s (router reloads): 3–6% of segments were lost in TEST (2026-12-12) | Replaced |
 | One long chunked POST | Needs `proxy_request_buffering off`; one connection for hours pinned to one pod; any restart drops the stream; FFmpeg cannot resume | Rejected |
 | WebSocket | FFmpeg cannot speak it, so the Mac needs a relay; still one pinned connection | Rejected |
 | SRT / RTMP | Not HTTP; impossible on 443 without a tunnel and relay | Rejected |
-| FFmpeg to disk + uploader wrapper | Same server side; adds a spool so short outages lose nothing, and allows a Keycloak device client | Fallback if lost segments during outages become unacceptable |
+| FFmpeg to disk + uploader wrapper | Same server side; adds a spool so short outages lose nothing, and allows a Keycloak device client | **Chosen** (2026-12-12): `live-ingest.sh` retries each segment in order, keeping up to 2 minutes of backlog |
 
 ### Extend transcription or new service
 
@@ -87,8 +87,8 @@ The audio path from the Mac is identical either way.
 ## Architecture
 
 ```
-Mac Mini (launchd) ffmpeg -f avfoundation … -f hls -method PUT -headers "X-Live-Ingest-Key: …"
-   │ HTTPS 443  PUT /api/live/ingest/segments/{seq}.ts   (playlist PUT accepted and ignored)
+Mac Mini (launchd) ffmpeg -f avfoundation … -f hls → spool/{seq}.ts → curl PUT (retried, key on stdin)
+   │ HTTPS 443  PUT /api/live/ingest/segments/{seq}.ts   (a playlist PUT is accepted and ignored)
    ▼
 route → nginx reverse proxy → any api-N pod (stateless)
    │ key → LiveSource → Live event?  no → 202, discard
@@ -116,7 +116,11 @@ Failure behaviour:
 
 - **Route / nginx timeouts:** every request is short.
 - **API pod restart or multiple replicas:** the next segment goes to another pod; no pod holds stream
-  state. At most one segment is lost.
+  state. The uploader retries the segment that failed, so none is lost.
+- **Router connection closes and network outages:** the uploader keeps each segment until the API
+  accepts it, in order, for up to `MAX_BACKLOG_SECONDS` (120 s); beyond that it drops the oldest so
+  the live transcript catches up. A retried segment the API had already taken is ignored by
+  `live-transcription` (same sequence).
 - **Service restart:** resumes from committed offsets, processes backlog up to a configured lag, drops
   older audio. Audio is perishable, so `live-audio` has no retry or DLQ topic; `notify` keeps its
   existing retry.
