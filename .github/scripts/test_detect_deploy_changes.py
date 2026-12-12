@@ -20,8 +20,8 @@ class DetectDeployChangesTests(unittest.TestCase):
         self.assertTrue(result["deploy_services"])
         self.assertTrue(result["deploy_frontend"])
         self.assertTrue(result["run_db_migration"])
-        self.assertEqual(len(result["build_matrix"]["include"]), 19)
-        self.assertEqual(len(result["service_matrix"]["include"]), 17)
+        self.assertEqual(len(result["build_matrix"]["include"]), 20)
+        self.assertEqual(len(result["service_matrix"]["include"]), 18)
         self.assertEqual(len(result["frontend_matrix"]["include"]), 2)
 
     def test_app_change_builds_app_and_deploys_both_frontends(self):
@@ -104,6 +104,26 @@ class DetectDeployChangesTests(unittest.TestCase):
         result = detect_deploy_changes(["src/services/indexing/IndexingService.cs"], "changed", "dev")
 
         self.assertEqual(result["service_matrix"]["include"], [{"name": "indexing-service", "deployment": "indexing-service"}])
+
+    def test_live_transcription_service_builds_and_deploys(self):
+        for path, builds in [
+            ("src/services/live-transcription/LiveTranscriptionManager.cs", True),
+            ("openshift/kustomize/services/live-transcription/base/deploy.yaml", False),
+        ]:
+            with self.subTest(path=path):
+                result = detect_deploy_changes([path], "changed", "prod")
+                build_names = [item["name"] for item in result["build_matrix"]["include"]]
+                self.assertEqual(build_names, ["live-transcription-service"] if builds else [])
+                self.assertEqual(
+                    result["service_matrix"]["include"],
+                    [{"name": "live-transcription-service", "deployment": "live-transcription-service"}],
+                )
+
+    def test_shared_dotnet_change_includes_live_transcription_service(self):
+        result = detect_deploy_changes(["src/libs/core/Extensions/StringExtensions.cs"], "changed")
+
+        self.assertIn("live-transcription-service", {item["name"] for item in result["build_matrix"]["include"]})
+        self.assertIn("live-transcription-service", {item["name"] for item in result["service_matrix"]["include"]})
 
     def test_no_relevant_changes_has_empty_matrices(self):
         result = detect_deploy_changes(["docs/readme.md"], "changed")

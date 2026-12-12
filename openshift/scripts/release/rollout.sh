@@ -71,9 +71,15 @@ elif [[ "$kind" == deployment ]]; then
     replicas=$(oc get "$resource" -n "$namespace" -o 'jsonpath={.spec.replicas}')
     (( replicas > 0 )) || { echo "$resource has no desired replicas; cannot verify API readiness" >&2; exit 1; }
   fi
-  # Merge patch removes Recreate and preserves replica counts and other settings.
-  oc patch "$resource" -n "$namespace" --type=merge \
-    -p '{"spec":{"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxSurge":'"$max_surge"',"maxUnavailable":0}}}}'
+  # A Deployment whose manifest declares Recreate must never run two pods at once (the live
+  # transcription service is a single ordered Kafka consumer that holds each live event's state),
+  # so it keeps Recreate: the old pod stops before the new one starts. Every other Deployment
+  # rolls with surge and no unavailability; the merge patch preserves replica counts and settings.
+  strategy=$(oc get "$resource" -n "$namespace" -o 'jsonpath={.spec.strategy.type}')
+  if [[ "$strategy" != Recreate ]]; then
+    oc patch "$resource" -n "$namespace" --type=merge \
+      -p '{"spec":{"strategy":{"type":"RollingUpdate","rollingUpdate":{"maxSurge":'"$max_surge"',"maxUnavailable":0}}}}'
+  fi
   if [[ -n "$image" ]]; then
     oc set image "$resource" "$container=$image" -n "$namespace"
   fi

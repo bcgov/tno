@@ -115,6 +115,7 @@ These source paths build a new image and deploy the matching workload.
 | `src/services/indexing/**` | Build/deploy `indexing-service` |
 | `src/services/transcription/**` | Build/deploy `transcription-service` |
 | `src/services/content-analysis/**` | Build/deploy `content-analysis-service` |
+| `src/services/live-transcription/**` | Build/deploy `live-transcription-service` |
 | `src/services/reporting/**` | Build/deploy `reporting-service` |
 | `src/services/notification/**` | Build/deploy `notification-service` |
 | `src/services/scheduler/**` | Build/deploy `scheduler-service` |
@@ -183,6 +184,10 @@ uses a rolling update. No other selected service deploys until both complete.
 The shared `openshift/scripts/release/rollout.sh` enforces `RollingUpdate` with
 `maxUnavailable: 0` and `maxSurge: 1` for Deployments, preserves replica counts,
 and fails on rollout errors. Ensure the namespace has capacity for the surge pod.
+A Deployment whose manifest declares `strategy: Recreate` keeps it: the old pod stops before
+the new one starts. `live-transcription-service` relies on this, because it is a single ordered
+Kafka consumer that holds each live event's state; its segments wait in the `live-audio` topic
+during the restart.
 The API StatefulSet can remain stopped if an update fails; investigate and use the
 manual rollback before resuming. Rollback also follows the non-rolling API rule.
 
