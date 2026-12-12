@@ -29,6 +29,7 @@ if args[0]=='get':
     output=args[args.index('-o')+1] if '-o' in args else ''
     if output=='jsonpath={.status.phase}': print(os.environ.get('PHASE','Succeeded'))
     elif output=='jsonpath={.spec.replicas}': print('3')
+    elif output=='jsonpath={.spec.strategy.type}': print(os.environ.get('STRATEGY','RollingUpdate'))
     elif output.startswith('go-template='): print('component=api,')
     elif output.startswith('jsonpath={.metadata.generation}'):
         from pathlib import Path
@@ -137,6 +138,21 @@ if args[0]=='get':
                 self.assertNotIn('replicas', spec)
                 status = next(c for c in calls if c[:2] == ['rollout', 'status'])
                 self.assertIn('--timeout=600s', status)
+
+    def test_recreate_deployment_keeps_recreate_and_never_overlaps_pods(self):
+        result = self.run_script(ROLLOUT, 'test', 'deployment', 'live-transcription-service',
+                                 '600s', 'registry/live-transcription-service@sha256:abc',
+                                 'live-transcription-service', STRATEGY='Recreate')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        self.assertFalse(any(c[0] == 'patch' for c in calls))
+        self.assertFalse(any(c[0] == 'scale' for c in calls))
+        self.assertIn(['set', 'image', 'deployment/live-transcription-service',
+                       'live-transcription-service=registry/live-transcription-service@sha256:abc',
+                       '-n', 'test'], calls)
+        self.assertTrue(any(c[:2] == ['rollout', 'restart'] for c in calls))
+        status = next(c for c in calls if c[:2] == ['rollout', 'status'])
+        self.assertIn('--timeout=600s', status)
 
     def test_invalid_surge_is_rejected_before_cluster_changes(self):
         for surge in ['0', '-1', '2.5', '25%', '01', '1,"maxUnavailable":6']:
