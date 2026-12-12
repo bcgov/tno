@@ -314,35 +314,8 @@ EOF
   ok "Configuration saved."
 }
 
-# Checks that the bundled FFmpeg (not just curl) can open an HTTPS connection to MMI: they use
-# different TLS libraries and certificate stores. Uses the same certificate bundle as
-# live-ingest.sh. The health endpoint is not media, so FFmpeg reports invalid data once connected;
-# a TLS or network failure is reported differently.
-check_ffmpeg_https() {
-  local health output cert=""
-  health="${INGEST_URL%/live/ingest}/health"
-  [ -f /etc/ssl/cert.pem ] && cert=/etc/ssl/cert.pem
-  output=$(SSL_CERT_FILE="${SSL_CERT_FILE:-$cert}" "$BIN_DIR/ffmpeg" -hide_banner -v error \
-    -rw_timeout 20000000 -i "$health" -f null - 2>&1)
-  if printf '%s\n' "$output" | grep -qiE 'certificate|ssl|tls|handshake'; then
-    fail "FFmpeg cannot make a secure connection to MMI:"
-    printf '%s\n' "$output" | head -3 | sed 's/^/    /'
-    return 1
-  fi
-  if printf '%s\n' "$output" | grep -qiE 'connection refused|timed out|resolve|unreachable|network is'; then
-    fail "FFmpeg cannot reach MMI (network, proxy or firewall):"
-    printf '%s\n' "$output" | head -3 | sed 's/^/    /'
-    return 1
-  fi
-  ok "FFmpeg can connect securely to MMI."
-}
-
 configure() {
   choose_url
-  check_ffmpeg_https || {
-    read -r -p "  Continue anyway? [y/N] " answer
-    case "$answer" in [Yy]*) ;; *) pause_exit 1 ;; esac
-  }
   choose_key
   choose_device
   test_audio || {

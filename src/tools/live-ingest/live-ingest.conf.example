@@ -4,3 +4,5 @@ LIVE_INGEST_KEY=<the live source's ingest key>
 # The avfoundation audio device index: ffmpeg -f avfoundation -list_devices true -i ""
 AUDIO_DEVICE=0
 SEGMENT_SECONDS=2
+# Audio kept while MMI cannot be reached; beyond it the oldest segments are dropped.
+# MAX_BACKLOG_SECONDS=120

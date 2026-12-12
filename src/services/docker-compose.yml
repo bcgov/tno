@@ -357,6 +357,9 @@ services:
       - path: src/services/capture/.env
         required: false
     read_only: true
+    # live-ingest.sh spools segments here until they upload (at most ~2 minutes, about 1 MB).
+    tmpfs:
+      - /tmp:size=32m,mode=1777
     cap_drop:
       - ALL
     deploy:

@@ -2,13 +2,15 @@
 
 Streams the audio of BC Legislature sittings, scrums and other official events to MMI for
 [Live Events](../../../docs/planning/live-events/README.md). FFmpeg captures the Mac's audio input
-and uploads 2-second AAC segments over HTTPS (port 443) to the API, authenticated by the live
-source's ingest key. The server decides what is used: audio is only stored and transcribed while
+into 2-second AAC segments in a local spool folder, and `curl` uploads each over HTTPS (port 443)
+to the API, authenticated by the live source's ingest key. A failed upload is retried, in order,
+until the API accepts it; while MMI cannot be reached, up to 2 minutes of audio wait (then the
+oldest is dropped so the live transcript catches up). The server decides what is used: audio is only stored and transcribed while
 an editor has a live event running for the source.
 
 | File | Purpose |
 | --- | --- |
-| `live-ingest.sh` | Runs FFmpeg and restarts it if it stops |
+| `live-ingest.sh` | Runs FFmpeg (restarted if it stops) and the uploader that retries each segment |
 | `live-ingest.conf.example` | Configuration (URL, key, audio device) |
 | `ca.bcgov.mmi.live-ingest.plist` | launchd agent that keeps it running |
 | `simulator/` | Local development stand-in for the Mac (Docker), see below |
@@ -80,6 +82,8 @@ source's *Last audio* time on the Live Sources page shows whether the Mac is sen
 | Symptom | Check |
 | --- | --- |
 | Last audio is old | `logs/live-ingest.log`; network/proxy to the MMI host on 443 |
+| `upload of segment … failed` in the log | Brief ones are normal (the router closes connections); `uploads resumed` follows. Repeated `no response`: network/proxy to the MMI host |
+| `dropped N segments` in the log | MMI was unreachable for more than `MAX_BACKLOG_SECONDS` (default 120) |
 | HTTP 401 in the log | The key is wrong or was replaced; the source is disabled |
 | HTTP 429 | More uploads than `LiveEvents:MaxSegmentsPerMinute` (check `SEGMENT_SECONDS`) |
 | Audio plays but no transcript | `live-transcription-service` logs; Azure Speech key and region |

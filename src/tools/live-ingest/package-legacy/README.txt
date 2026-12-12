@@ -13,9 +13,9 @@ How it works
 ------------
 Older macOS cannot connect to MMI securely with its own software, so the installer adds
 MacPorts (an open-source package manager, included in this package) and installs from it:
-  FFmpeg  encodes the audio and sends it to MMI
+  FFmpeg  encodes the audio
   sox     records the audio input
-  curl    checks the connection and the ingest key
+  curl    sends the audio to MMI (retrying if the connection drops) and checks the key
 MacPorts downloads them from the internet; this can take from a few minutes to over an hour
 on an old Mac.
 
