@@ -925,4 +925,52 @@ public interface IApiService
     /// <returns>The number of entries deleted.</returns>
     Task<int> PruneAutomationRunLogsAsync(DateTime cutoffUtc);
     #endregion
+
+    #region Live Events
+    /// <summary>
+    /// Make a request to the API to fetch the live event with the specified 'id'.
+    /// </summary>
+    Task<API.Models.Live.LiveEventModel?> GetLiveEventAsync(int id);
+
+    /// <summary>
+    /// Make a request to the API to fetch the live events that are live.
+    /// </summary>
+    Task<IEnumerable<API.Models.Live.LiveEventModel>> FindLiveEventsAsync();
+
+    /// <summary>
+    /// Make a request to the API to fetch the live event's transcript.
+    /// </summary>
+    Task<IEnumerable<API.Models.Live.LiveTranscriptModel>> GetLiveTranscriptsAsync(int liveEventId);
+
+    /// <summary>
+    /// Make a request to the API to add a final transcript line to the live event.
+    /// The API matches it against keyword groups and requests notifications.
+    /// </summary>
+    Task<API.Models.Live.LiveTranscriptModel?> AddLiveTranscriptAsync(int liveEventId, API.Models.Live.LiveTranscriptModel transcript);
+
+    /// <summary>
+    /// Make a request to the API to send the partial text of the line being recognized to browsers.
+    /// </summary>
+    Task SendLiveInterimAsync(int liveEventId, API.Models.Live.LiveTranscriptModel transcript);
+
+    /// <summary>
+    /// Make a request to the API to end the live event.
+    /// </summary>
+    Task<API.Models.Live.LiveEventModel?> StopLiveEventAsync(int liveEventId, string reason);
+
+    /// <summary>
+    /// Make a request to the API to record the content created from the live event's recording.
+    /// </summary>
+    Task<API.Models.Live.LiveEventModel?> UpdateLiveEventContentAsync(int liveEventId, long contentId);
+
+    /// <summary>
+    /// Make a request to the API to fetch the live keyword alert with the specified 'id'.
+    /// </summary>
+    Task<API.Models.Live.LiveKeywordAlertModel?> GetLiveKeywordAlertAsync(long id);
+
+    /// <summary>
+    /// Make a request to the API to determine whether the notification belongs to a live keyword group.
+    /// </summary>
+    Task<bool> IsLiveKeywordNotificationAsync(int notificationId);
+    #endregion
 }

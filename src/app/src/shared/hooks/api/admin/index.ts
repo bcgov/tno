@@ -12,6 +12,7 @@ export * from './useApiAdminHub';
 export * from './useApiAdminIngests';
 export * from './useApiAdminIngestTypes';
 export * from './useApiAdminLicenses';
+export * from './useApiAdminLiveSources';
 export * from './useApiAdminLLMs';
 export * from './useApiAdminMediaTypes';
 export * from './useApiAdminMinisters';

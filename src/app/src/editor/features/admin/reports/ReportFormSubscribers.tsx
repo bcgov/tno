@@ -7,10 +7,10 @@ import {
   CellEllipsis,
   Checkbox,
   EmailSendToName,
-  FormikSelect,
   getEnumStringOptions,
   Grid,
   ReportDistributionFormatName,
+  Select,
   SortDirection,
   type IReportModel,
   type IUserFilter,
@@ -25,7 +25,7 @@ import { ReportSubscriberFilter } from './ReportSubscriberFilter';
  * @returns Component.
  */
 export const ReportFormSubscribers: React.FC = () => {
-  const { values, setFieldValue } = useFormikContext<IReportModel>();
+  const { values, setFieldValue, isSubmitting } = useFormikContext<IReportModel>();
   const [{ users }, { findUsers }] = useUsers();
   const formatOptions = getEnumStringOptions(ReportDistributionFormatName);
   const sendToOptions = getEnumStringOptions(EmailSendToName, { splitOnCapital: false });
@@ -65,11 +65,18 @@ export const ReportFormSubscribers: React.FC = () => {
   }, [filter]);
 
   return (
-    <>
+    <div className="subscribers-panel">
       <h2>{values.name}</h2>
       <ReportSubscriberFilter
+        key={values.id}
+        filter={filter}
         onSearch={async (value?: IUserFilter) => {
-          await findUsers({ ...value, page: 1, quantity: users.quantity });
+          setFilter((filter) => ({
+            ...value,
+            page: 1,
+            quantity: filter.quantity,
+            sort: filter.sort,
+          }));
         }}
       />
       <Grid
@@ -78,8 +85,8 @@ export const ReportFormSubscribers: React.FC = () => {
         itemsPerPage={page.quantity}
         totalItems={page.total}
         showPaging
-        onNavigatePage={async (page) => {
-          setFilter((filter) => ({ ...filter, page }));
+        onNavigatePage={async (pageIndex) => {
+          setFilter((filter) => ({ ...filter, page: pageIndex + 1 }));
         }}
         onQuantityChange={async (quantity) => {
           setFilter((filter) => ({ ...filter, page: 1, quantity }));
@@ -97,15 +104,16 @@ export const ReportFormSubscribers: React.FC = () => {
             label: '',
             size: '30px',
           },
-          { name: 'username', label: 'Username', sortable: true },
-          { name: 'lastName', label: 'Last Name', sortable: true },
-          { name: 'firstName', label: 'First Name', sortable: true },
+          { name: 'username', label: 'Username', size: '160px', sortable: true },
+          { name: 'lastName', label: 'Last Name', size: '140px', sortable: true },
+          { name: 'firstName', label: 'First Name', size: '140px', sortable: true },
           { name: 'email', label: 'Email', sortable: true },
-          { name: 'format', label: 'Format' },
-          { name: 'sendTo', label: 'Send as' },
+          { name: 'format', label: 'Format', size: '160px' },
+          { name: 'sendTo', label: 'Send as', size: '120px' },
         ]}
-        renderColumns={(row: IUserReportModel, rowIndex) => [
+        renderColumns={(row: IUserReportModel) => [
           <Checkbox
+            disabled={isSubmitting}
             key="1"
             name={`chk-${row.userId}`}
             checked={values.subscribers.some((u) => u.userId === row.userId && u.isSubscribed)}
@@ -139,9 +147,10 @@ export const ReportFormSubscribers: React.FC = () => {
               ''
             )}
           </>,
-          <FormikSelect
+          <Select
+            isDisabled={isSubmitting}
             key="6"
-            name={`subscribers.${rowIndex}.format`}
+            name={`subscriber-${row.userId}-format`}
             options={formatOptions}
             value={formatOptions.find((o) => o.value === row.format) ?? ''}
             onChange={(e) => {
@@ -165,9 +174,10 @@ export const ReportFormSubscribers: React.FC = () => {
             }}
             isClearable={false}
           />,
-          <FormikSelect
+          <Select
+            isDisabled={isSubmitting}
             key="7"
-            name={`subscribers.${rowIndex}.format`}
+            name={`subscriber-${row.userId}-sendTo`}
             options={sendToOptions}
             value={sendToOptions.find((o) => o.value === row.sendTo) ?? ''}
             onChange={(e) => {
@@ -193,6 +203,6 @@ export const ReportFormSubscribers: React.FC = () => {
           />,
         ]}
       />
-    </>
+    </div>
   );
 };

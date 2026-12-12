@@ -64,4 +64,16 @@ public interface INotificationHelper
         ContentModel content,
         bool isPreview = false,
         bool enableReportSentiment = false);
+
+    /// <summary>
+    /// Use the Razor templates to generate the output of a live keyword group's notification for the alert.
+    /// </summary>
+    /// <param name="notification"></param>
+    /// <param name="alert"></param>
+    /// <param name="isPreview"></param>
+    /// <returns></returns>
+    Task<NotificationResultModel> GenerateLiveAlertAsync(
+        Areas.Services.Models.Notification.NotificationModel notification,
+        TNO.API.Models.Live.LiveKeywordAlertModel alert,
+        bool isPreview = false);
 }

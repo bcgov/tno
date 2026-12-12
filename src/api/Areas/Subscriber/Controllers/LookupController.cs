@@ -115,7 +115,7 @@ public class LookupController : ControllerBase
         var series = _seriesService.FindAll();
         var ministers = _ministerService.FindAll();
         var tagServices = _tagService.FindAll();
-        var settings = _settingService.FindAll();
+        var settings = _settingService.FindAll().Where(s => s.Name != TNO.API.Features.SubscriberFeatures.SettingName);
         var tonePools = _tonePoolService.FindAll();
         var systemMessages = _systemMessageService.FindAll();
         return new JsonResult(new LookupModel(

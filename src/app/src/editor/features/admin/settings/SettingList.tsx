@@ -59,16 +59,18 @@ const SettingList: React.FC = () => {
             }
           }}
         />
-        <FlexboxTable
-          rowId="id"
-          data={items}
-          columns={columns}
-          showSort={true}
-          onRowClick={(row) => {
-            navigate(`${row.original.id}`);
-          }}
-          pagingEnabled={false}
-        />
+        <div className="settings-results">
+          <FlexboxTable
+            rowId="id"
+            data={items}
+            columns={columns}
+            showSort={true}
+            onRowClick={(row) => {
+              navigate(`${row.original.id}`);
+            }}
+            pagingEnabled={false}
+          />
+        </div>
       </FormPage>
     </styled.SettingList>
   );

@@ -19,4 +19,14 @@ export enum MessageTarget {
   Logout = 8,
   /** A system message. */
   SystemMessage = 9,
+  /** Automation run updated */
+  AutomationRunUpdated = 10,
+  /** A live event was started, stopped or changed */
+  LiveEventUpdated = 11,
+  /** A final line of a live event's transcript */
+  LiveTranscript = 12,
+  /** The partial text of the live transcript line being recognized */
+  LiveTranscriptInterim = 13,
+  /** A live keyword group matched during a live event */
+  LiveKeywordAlert = 14,
 }

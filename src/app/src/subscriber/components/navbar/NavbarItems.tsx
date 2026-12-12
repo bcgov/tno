@@ -1,5 +1,6 @@
 import { type JSX } from 'react';
 import {
+  FaBroadcastTower,
   FaClipboard,
   FaCog,
   FaCogs,
@@ -75,6 +76,11 @@ export const NavbarOptions: INavbarOptions = {
     label: 'Evening Overview',
     path: 'landing/eveningoverview',
     icon: <FaMoon />,
+  },
+  liveEvents: {
+    label: 'Live Events',
+    path: 'live-events',
+    icon: <FaBroadcastTower />,
   },
   filterMedia: {
     label: 'Filter by media type',

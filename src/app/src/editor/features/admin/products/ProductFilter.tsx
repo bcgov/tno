@@ -1,6 +1,7 @@
 import React from 'react';
 
-import { Checkbox, IconButton, Row, Show, Text, type IUserFilter } from '@/shared';
+import { ClearableFilterText } from '@/editor/components/formpage/ClearableFilterText';
+import { Checkbox, Row, Show, type IUserFilter } from '@/shared';
 
 interface IAdminFilterProps {
   productId?: number;
@@ -18,7 +19,11 @@ export const ProductFilter: React.FC<IAdminFilterProps> = ({
   const [keywords, setKeywords] = React.useState('');
 
   return (
-    <Row className="filter-bar" justifyContent="center">
+    <Row
+      className="filter-bar field-row"
+      gap="1rem"
+      justifyContent={productId === undefined ? 'center' : undefined}
+    >
       <Show visible={productId !== undefined}>
         <Checkbox
           name="isSubscribed"
@@ -33,33 +38,21 @@ export const ProductFilter: React.FC<IAdminFilterProps> = ({
           }}
         />
       </Show>
-      <Text
+      <ClearableFilterText
+        onClear={() => {
+          setKeywords('');
+          onSearch?.({ ...filter, keyword: '', isSubscribedToProductId: undefined });
+        }}
         onChange={(e) => {
           setKeywords(e.target.value);
           onChange?.({ ...filter, keyword: keywords });
         }}
-        onKeyUp={(e) => {
-          if (e.code === 'Enter') onSearch?.({ ...filter, keyword: keywords });
+        onSearch={() => {
+          onSearch?.({ ...filter, keyword: keywords });
         }}
         placeholder="Search by keyword"
         name="search"
         value={keywords}
-      >
-        {!!onSearch && (
-          <IconButton
-            iconType="search"
-            onClick={() => {
-              onSearch?.({ ...filter, keyword: keywords });
-            }}
-          />
-        )}
-      </Text>
-      <IconButton
-        iconType="reset"
-        onClick={() => {
-          setKeywords('');
-          onSearch?.({ ...filter, keyword: '', isSubscribedToProductId: undefined });
-        }}
       />
     </Row>
   );

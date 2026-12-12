@@ -65,6 +65,12 @@ const LicenseForm = lazy(async () => await import('@/editor/features/admin/licen
 const LicenseList = lazy(async () => await import('@/editor/features/admin/licenses/LicenseList'));
 const LLMForm = lazy(async () => await import('@/editor/features/admin/llms/LLMForm'));
 const LLMList = lazy(async () => await import('@/editor/features/admin/llms/LLMList'));
+const LiveSourceForm = lazy(
+  async () => await import('@/editor/features/admin/live-sources/LiveSourceForm'),
+);
+const LiveSourceList = lazy(
+  async () => await import('@/editor/features/admin/live-sources/LiveSourceList'),
+);
 const MediaTypeForm = lazy(
   async () => await import('@/editor/features/admin/media-types/MediaTypeForm'),
 );
@@ -174,6 +180,8 @@ export const AdminRouter: React.FC = () => {
         <Route path="contributors" element={<ContributorList />} />
         <Route path="contributors/:id" element={<ContributorForm />} />
 
+        <Route path="live-sources" element={<LiveSourceList />} />
+        <Route path="live-sources/:id" element={<LiveSourceForm />} />
         <Route path="media-types" element={<MediaTypeList />} />
         <Route path="media-types/:id" element={<MediaTypeForm />} />
 

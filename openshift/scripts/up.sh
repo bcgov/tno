@@ -69,6 +69,8 @@ scale subscriber       $(replicas subscriber $env)       deployment $env
 scale charts-api       $(replicas charts-api $env)       deployment $env
 scale ffmpeg-service   $(replicas ffmpeg-service $env)   deployment $env
 scale transcription-service   $(replicas transcription-service $env)   deployment $env
+# Live Events: always one replica, it owns the live audio topic.
+scale live-transcription-service $(replicas live-transcription-service $env) deployment $env
 scale auto-clipper-service    $(replicas auto-clipper-service $env)    deployment $env
 scale nginx-editor     $(replicas nginx-editor $env)     deployment $env
 scale nginx-subscriber $(replicas nginx-subscriber $env) deployment $env

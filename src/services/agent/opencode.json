@@ -1,0 +1,59 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "foundry/{env:AGENT_MODEL}",
+  "default_agent": "mmi-search",
+  "share": "disabled",
+  "update": "disable",
+  "snapshots": false,
+  "websearch": false,
+  "providers": {
+    "foundry": {
+      "name": "Azure AI Foundry",
+      "env": ["AGENT_PROVIDER_API_KEY"],
+      "package": "@opencode/ai/providers/openai-compatible/responses",
+      "settings": { "baseURL": "{env:AGENT_PROVIDER_BASE_URL}" },
+      "models": { "{env:AGENT_MODEL}": { "name": "MMI search model" } }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "elastic": {
+        "type": "remote",
+        "url": "{env:AGENT_MCP_URL}",
+        "oauth": false,
+        "protocol": "legacy",
+        "codemode": false
+      }
+    }
+  },
+  "agents": {
+    "mmi-search": {
+      "description": "Answers questions about MMI news coverage",
+      "mode": "primary",
+      "system": "Your Elasticsearch tools are named elastic_search, elastic_esql, elastic_list_indices and elastic_get_shards. Where your instructions say `search` or `esql`, use those. Your instructions are in the <context> block.",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "elastic_search", "resource": "*", "effect": "allow" },
+        { "action": "elastic_esql", "resource": "*", "effect": "allow" },
+        { "action": "elastic_list_indices", "resource": "*", "effect": "allow" },
+        { "action": "elastic_get_shards", "resource": "*", "effect": "allow" }
+      ]
+    }
+  },
+  "permissions": [{ "action": "*", "resource": "*", "effect": "deny" }],
+  "policies": [
+    { "action": "tool.use", "resource": "*", "effect": "deny" },
+    { "action": "tool.use", "resource": "elastic_search:*", "effect": "allow" },
+    { "action": "tool.use", "resource": "elastic_esql:*", "effect": "allow" },
+    { "action": "tool.use", "resource": "elastic_list_indices:*", "effect": "allow" },
+    { "action": "tool.use", "resource": "elastic_get_shards:*", "effect": "allow" },
+    { "action": "mcp.use", "resource": "*", "effect": "deny" },
+    { "action": "mcp.use", "resource": "elastic", "effect": "allow" },
+    { "action": "skill.use", "resource": "*", "effect": "deny" },
+    { "action": "plugin.use", "resource": "*", "effect": "deny" },
+    { "action": "websearch.use", "resource": "*", "effect": "deny" },
+    { "action": "integration.connect", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "foundry", "effect": "allow" }
+  ]
+}

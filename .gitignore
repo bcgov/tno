@@ -52,3 +52,6 @@ openshift/kustomize/.migration-backup/
 # Ignored artifacts left by the intermediate src/services/net layout.
 /src/services/net/image/keys/
 /src/services/net/image/data/
+
+# Built packages (src/tools/live-ingest/package/build-package.sh)
+/dist/

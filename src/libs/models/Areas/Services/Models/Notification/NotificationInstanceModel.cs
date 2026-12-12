@@ -21,7 +21,12 @@ public class NotificationInstanceModel
     /// <summary>
     /// get - Foreign key to the content related to the notification.
     /// </summary>
-    public long ContentId { get; set; }
+    public long? ContentId { get; set; }
+
+    /// <summary>
+    /// get/set - The live keyword alert this notification was sent for.
+    /// </summary>
+    public long? LiveKeywordAlertId { get; set; }
 
     /// <summary>
     /// get/set - Foreign key to user who owns this notification.
@@ -70,6 +75,7 @@ public class NotificationInstanceModel
         this.Id = entity.Id;
         this.NotificationId = entity.NotificationId;
         this.ContentId = entity.ContentId;
+        this.LiveKeywordAlertId = entity.LiveKeywordAlertId;
         this.OwnerId = entity.OwnerId;
         this.SentOn = entity.SentOn;
         this.Status = entity.Status;
@@ -101,6 +107,7 @@ public class NotificationInstanceModel
         var entity = new Entities.NotificationInstance(model.NotificationId, model.ContentId, model.OwnerId)
         {
             Id = model.Id,
+            LiveKeywordAlertId = model.LiveKeywordAlertId,
             SentOn = model.SentOn,
             Status = model.Status,
             Response = JsonSerializer.SerializeToDocument(model.Response),

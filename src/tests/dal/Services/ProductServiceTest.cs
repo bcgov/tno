@@ -85,6 +85,79 @@ public class ProductServiceTest : IDisposable
     #endregion
 
     #region Methods
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Update_TargetChangeWithSubscribers_IsRejectedBeforeChangingSubscriptions(bool changeType)
+    {
+        var service = helper.Provider.GetRequiredService<IProductService>();
+        var context = helper.Provider.GetRequiredService<TNOContext>();
+        var product = SeedProduct(context);
+        var submitted = new Product(product.Id, product.Name,
+            changeType ? ProductType.Notification : ProductType.Report, 846);
+        // Omitting all submitted subscribers must not bypass the persisted lock.
+        Assert.Throws<TNO.Core.Exceptions.BadRequestException>(() => service.UpdateAndSave(submitted));
+        Assert.False(GetSubscription(context).IsSubscribed);
+        Assert.Equal(1, context.Products.Single().TargetProductId);
+    }
+
+    [Fact]
+    public void Update_TargetChangeWithOnlyDirectSubscribers_IsRejected()
+    {
+        var service = helper.Provider.GetRequiredService<IProductService>();
+        var context = helper.Provider.GetRequiredService<TNOContext>();
+        var product = SeedProduct(context);
+        context.UserProducts.RemoveRange(context.UserProducts);
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+        var submitted = new Product(product.Id, product.Name, ProductType.Report, 846);
+        Assert.Throws<TNO.Core.Exceptions.BadRequestException>(() => service.UpdateAndSave(submitted));
+    }
+
+    [Theory]
+    [InlineData(ProductType.Report, 0)]
+    [InlineData(ProductType.Report, 11)]
+    [InlineData(ProductType.Notification, 0)]
+    [InlineData(ProductType.EveningOverview, -1)]
+    [InlineData((ProductType)99, 1)]
+    public void Add_MissingOrInvalidTarget_IsRejected(ProductType type, int target)
+    {
+        var service = helper.Provider.GetRequiredService<IProductService>();
+        Assert.Throws<TNO.Core.Exceptions.BadRequestException>(() =>
+            service.AddAndSave(new Product(1, "invalid", type, target)));
+    }
+
+    [Fact]
+    public void Update_OrphanedTarget_IsRejectedBeforeApprovingRequest()
+    {
+        var service = helper.Provider.GetRequiredService<IProductService>();
+        var context = helper.Provider.GetRequiredService<TNOContext>();
+        var product = SeedProduct(context);
+        var stored = context.Products.Single();
+        stored.TargetProductId = 11;
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+        var submitted = SubmitSubscription(new Product(product.Id, product.Name, ProductType.Report, 11), true, null);
+        Assert.Throws<TNO.Core.Exceptions.BadRequestException>(() => service.UpdateAndSave(submitted));
+        Assert.False(GetSubscription(context).IsSubscribed);
+    }
+
+    [Fact]
+    public void Update_TargetChangeWithoutSubscribers_IsAllowed()
+    {
+        var service = helper.Provider.GetRequiredService<IProductService>();
+        var context = helper.Provider.GetRequiredService<TNOContext>();
+        SeedProduct(context);
+        context.UserProducts.RemoveRange(context.UserProducts);
+        context.UserReports.RemoveRange(context.UserReports);
+        context.Add(new Report(846, "replacement", 1, 1));
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+        service.UpdateAndSave(new Product(1, "product", ProductType.Report, 846));
+        context.ChangeTracker.Clear();
+        Assert.Equal(846, context.Products.Single().TargetProductId);
+    }
+
     [Fact]
     public void Update_StaleSubscription_ThrowsConcurrencyAndDoesNotResubscribe()
     {
@@ -176,6 +249,58 @@ public class ProductServiceTest : IDisposable
 
         // Assert
         Assert.True(context.UserReports.Single(ur => ur.UserId == 3 && ur.ReportId == product.TargetProductId).IsSubscribed);
+    }
+
+    [Theory]
+    [InlineData(ProductType.Report)]
+    [InlineData(ProductType.Notification)]
+    [InlineData(ProductType.EveningOverview)]
+    public void FindById_IncludesDirectSubscriptionsWithoutPersistingProductLinks(ProductType type)
+    {
+        var service = helper.Provider.GetRequiredService<IProductService>();
+        var context = helper.Provider.GetRequiredService<TNOContext>();
+        var product = SeedProduct(context);
+        context.Products.Single().ProductType = type;
+        context.Add(new User("bob", "bob@test.com") { Id = 3 });
+        context.UserProducts.Single().Status = ProductRequestStatus.RequestSubscription;
+        if (type == ProductType.Report)
+            context.Add(new UserReport(3, 1, true, ReportDistributionFormat.LinkOnly, EmailSentTo.BCC));
+        else if (type == ProductType.Notification)
+        {
+            context.Add(new NotificationTemplate(1, "notification", "subject", "body"));
+            context.Add(new Notification(1, "notification", NotificationType.Email, 1));
+            context.Add(new UserNotification(3, 1, true));
+        }
+        else
+        {
+            context.Add(new AVOverviewTemplate(AVOverviewTemplateType.Weekend, 1));
+            context.Add(new UserAVOverview(3, AVOverviewTemplateType.Weekend, true, EmailSentTo.BCC));
+        }
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
+
+        var loaded = service.FindById(product.Id, true)!;
+        var model = new TNO.API.Areas.Admin.Models.Product.ProductModel(loaded);
+        var direct = Assert.Single(model.Subscribers, s => s.UserId == 3);
+        Assert.True(direct.IsSubscribed);
+        Assert.Equal(ProductRequestStatus.NA, direct.Status);
+        Assert.Equal(ProductRequestStatus.RequestSubscription, model.Subscribers.Single(s => s.UserId == 2).Status);
+        if (type == ProductType.Report)
+        {
+            Assert.Equal(ReportDistributionFormat.LinkOnly, direct.Format);
+            Assert.Equal(EmailSentTo.BCC, direct.SendTo);
+            Assert.Equal(0L, direct.SubscriptionVersion);
+        }
+        Assert.Empty(context.ChangeTracker.Entries());
+        context.SaveChanges();
+        Assert.Single(context.UserProducts);
+
+        // Removing the direct subscriber from the product updates the actual delivery subscription.
+        direct.IsSubscribed = false;
+        service.UpdateAndSave(model.ToEntity());
+        context.ChangeTracker.Clear();
+        var saved = new TNO.API.Areas.Admin.Models.Product.ProductModel(service.FindById(product.Id, true)!);
+        Assert.False(saved.Subscribers.Single(s => s.UserId == 3).IsSubscribed);
     }
 
     public void Dispose()

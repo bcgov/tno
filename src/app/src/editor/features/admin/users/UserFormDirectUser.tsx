@@ -65,13 +65,13 @@ export const UserFormDirectUser: React.FC<IUserFormProps> = (props) => {
   }, [roles]);
 
   return (
-    <div className="form-container">
+    <div className="form-container user-details">
       <Col>
         <Row className="no-border">
           <Col flex="2">{props.banner}</Col>
         </Row>
-        <Row>
-          <Section className="frm-in">
+        <Row className="user-details-columns">
+          <Section className="frm-in account-information">
             <label>Account Information</label>
             <Row>
               <Col className="form-inputs" flex="1">

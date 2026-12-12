@@ -1,3 +1,4 @@
+import { useFormikContext } from 'formik';
 import React from 'react';
 
 import { Row, ToggleGroup, type IUserProductModel } from '@/shared';
@@ -8,10 +9,13 @@ export interface IUserApproveDenyProps {
 }
 
 export const UserApproveDeny: React.FC<IUserApproveDenyProps> = ({ user, onChange }) => {
+  const { isSubmitting } = useFormikContext();
+
   return (
     <Row className="user-row">
       <div className="user-name">{`${user.email} `}</div>
       <ToggleGroup
+        disabled={isSubmitting}
         options={[
           {
             label: 'Approve',

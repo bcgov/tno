@@ -1,3 +1,4 @@
+using TNO.API.Filters;
 using System.Net;
 using System.Net.Mime;
 using Microsoft.AspNetCore.Mvc;
@@ -15,6 +16,8 @@ namespace TNO.API.Areas.Subscriber.Controllers;
 /// AVOverviewController class, provides endpoints to manage evening overviews.
 /// </summary>
 [ClientRoleAuthorize(ClientRole.Subscriber)]
+[SubscriberFeature("eveningOverview")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [ApiController]
 [Area("subscriber")]
 [ApiVersion("1.0")]

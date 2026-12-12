@@ -35,6 +35,8 @@ export const useToastError = () => {
     errors.forEach((e) => {
       const toastOptions: ToastOptions = {
         position: 'top-right',
+        // The same failure (e.g. a page's parallel requests, or a retry) shows one toast at a time.
+        toastId: `${e.status ?? ''}|${e.message}`,
       };
 
       // content conflict

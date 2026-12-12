@@ -16,7 +16,7 @@ import {
 import { NotificationFilter } from './NotificationFilter';
 
 export const NotificationSubscribersForm = () => {
-  const { values, setFieldValue } = useFormikContext<INotificationModel>();
+  const { values, setFieldValue, isSubmitting } = useFormikContext<INotificationModel>();
   const [{ users }, { findUsers }] = useUsers();
 
   const [filter, setFilter] = React.useState<IUserFilter>({ page: 1, quantity: 100, sort: [] });
@@ -40,16 +40,16 @@ export const NotificationSubscribersForm = () => {
   }, [filter]);
 
   return (
-    <div>
+    <div className="subscribers-panel">
       <NotificationFilter
         notificationId={values.id}
         onSearch={async (value: string, isSubscribedToNotificationId: number | undefined) => {
-          await findUsers({
+          setFilter((filter) => ({
+            ...filter,
             page: 1,
-            quantity: users.quantity,
             keyword: value,
             isSubscribedToNotificationId,
-          });
+          }));
         }}
       />
       <Grid
@@ -58,8 +58,8 @@ export const NotificationSubscribersForm = () => {
         itemsPerPage={users.quantity}
         totalItems={users.total}
         showPaging
-        onNavigatePage={async (page) => {
-          setFilter((filter) => ({ ...filter, page }));
+        onNavigatePage={async (pageIndex) => {
+          setFilter((filter) => ({ ...filter, page: pageIndex + 1 }));
         }}
         onQuantityChange={async (quantity) => {
           setFilter((filter) => ({ ...filter, page: 1, quantity }));
@@ -80,6 +80,7 @@ export const NotificationSubscribersForm = () => {
         ]}
         renderColumns={(row: IUserModel) => [
           <Checkbox
+            disabled={isSubmitting}
             key="1"
             name={`chk-${row.id}`}
             checked={values.subscribers.some((u) => u.id === row.id && u.isSubscribed)}

@@ -53,13 +53,13 @@ export const UserFormIndirectUser: React.FC<IUserFormProps> = (props) => {
   );
 
   return (
-    <div className="form-container">
+    <div className="form-container user-details">
       <Col>
         <Row className="no-border">
           <Col flex="2">{props.banner}</Col>
         </Row>
-        <Row>
-          <Section className="frm-in">
+        <Row className="user-details-columns">
+          <Section className="frm-in account-information">
             <label>Account Information</label>
             <FormikSelect
               name="accountType"

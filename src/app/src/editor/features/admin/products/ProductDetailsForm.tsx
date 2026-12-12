@@ -27,29 +27,37 @@ import { dayjs } from '@/shared/utils/date';
  * @returns Component.
  */
 export const ProductDetailsForm: React.FC = () => {
-  const { values, setFieldValue } = useFormikContext<IProductModel>();
+  const { values, initialValues, setFieldValue } = useFormikContext<IProductModel>();
 
   const [, { findNotifications }] = useNotifications();
   const [, { findAllReportsHeadersOnly }] = useReports();
   const [{ findAllAVOverview }] = useAVOverviewTemplates();
   const [targetProductOptions, setTargetProductOptions] = React.useState<IOptionItem[]>([]);
 
+  const targetRequest = React.useRef(0);
+
+  const targetLocked = initialValues.subscribers.length > 0 || values.subscribers.length > 0;
+
   const productTypeOptions = getEnumStringOptions(ProductTypeName);
 
   const getTargetProducts = React.useCallback(
     (productType: ProductTypeName) => {
+      const request = ++targetRequest.current;
       if (productType === ProductTypeName.Report) {
         findAllReportsHeadersOnly().then((data) => {
+          if (request !== targetRequest.current) return;
           setTargetProductOptions(
             data.map((s) => new OptionItem(`${s.name} - [${s.owner?.displayName}]`, s.id)),
           );
         });
       } else if (productType === ProductTypeName.Notification) {
         findNotifications().then((data) => {
+          if (request !== targetRequest.current) return;
           setTargetProductOptions(data.map((s) => new OptionItem(s.name, s.id)));
         });
       } else if (productType === ProductTypeName.EveningOverview) {
         findAllAVOverview().then((data) => {
+          if (request !== targetRequest.current) return;
           setTargetProductOptions(
             data.map(
               (s) =>
@@ -81,17 +89,27 @@ export const ProductDetailsForm: React.FC = () => {
         <FormikSelect
           name="productType"
           label="Product Type"
+          aria-label="Product Type"
           required
           options={productTypeOptions}
           value={productTypeOptions.find((o) => o.value === values.productType)}
-          onChange={async (e: any) => await setFieldValue('productType', e.value)}
+          isDisabled={targetLocked}
+          onChange={() => {
+            setTargetProductOptions([]);
+            void setFieldValue('targetProductId', -1);
+          }}
           isClearable={false}
         />
-        <Show visible={targetProductOptions.length >= 1}>
+        <Show visible={targetLocked}>
+          <p>Product Type and Target Product cannot be changed once subscribers have been added.</p>
+        </Show>
+        <>
           <FormikSelect
-            name="targetProduct"
+            name="targetProductId"
             label="Target Product"
-            required={targetProductOptions.length >= 1}
+            aria-label="Target Product"
+            required
+            isDisabled={targetLocked}
             options={targetProductOptions}
             value={targetProductOptions.find((o) => o.value === values.targetProductId) || ''}
             onChange={(e: any) => {
@@ -99,8 +117,8 @@ export const ProductDetailsForm: React.FC = () => {
             }}
             isClearable={false}
           />
-        </Show>
-        <Row alignItems="center">
+        </>
+        <Row className="field-row" gap="1rem">
           <FormikText
             width={FieldSize.Tiny}
             name="sortOrder"
@@ -110,7 +128,7 @@ export const ProductDetailsForm: React.FC = () => {
           />
           <FormikCheckbox label="Is Enabled" name="isEnabled" />
         </Row>
-        <Row alignItems="center">
+        <Row className="field-row" gap="1rem">
           <FormikCheckbox
             label="Is Public"
             name="isPublic"
@@ -119,10 +137,10 @@ export const ProductDetailsForm: React.FC = () => {
           />
         </Row>
         <hr />
-        <Row>
+        <Row gap="1rem">
           <Col>
             <Show visible={!!values.id}>
-              <Row>
+              <Row gap="1rem">
                 <FormikText width={FieldSize.Small} disabled name="updatedBy" label="Updated By" />
                 <FormikDatePicker
                   selectedDate={values.updatedOn ? dayjs(values.updatedOn).toString() : undefined}
@@ -133,7 +151,7 @@ export const ProductDetailsForm: React.FC = () => {
                   width={FieldSize.Small}
                 />
               </Row>
-              <Row>
+              <Row gap="1rem">
                 <FormikText width={FieldSize.Small} disabled name="createdBy" label="Created By" />
                 <FormikDatePicker
                   selectedDate={values.createdOn ? dayjs(values.createdOn).toString() : undefined}

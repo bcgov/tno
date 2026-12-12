@@ -1,17 +1,14 @@
 import styled from 'styled-components';
 
 import { FormPage } from '@/editor/components/formpage';
+import { subscriberPageLayout } from '@/editor/components/formpage/subscriberPageLayout';
 
 export const ReportForm = styled(FormPage)`
+  ${subscriberPageLayout}
+
   display: flex;
   flex-direction: column;
   align-items: center;
-
-  .form-actions {
-    margin: 0.5rem 0;
-    gap: 0.5rem;
-    justify-content: flex-end;
-  }
 
   .code {
     position: relative;
@@ -59,10 +56,6 @@ export const ReportForm = styled(FormPage)`
     .required::after {
       content: ' *';
       color: rgb(216, 41, 47);
-    }
-
-    .frm-in.chk {
-      margin-right: 1em;
     }
   }
 

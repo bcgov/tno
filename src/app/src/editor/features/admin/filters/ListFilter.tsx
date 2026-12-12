@@ -1,7 +1,10 @@
 import React from 'react';
 
+import { ClearableFilterText } from '@/editor/components/formpage/ClearableFilterText';
 import { useAdminStore } from '@/editor/store/slices';
-import { IconButton, Row, Text } from '@/shared';
+import { Row } from '@/shared';
+
+import { FilterAISettings } from './FilterAISettings';
 
 interface IAdminFilterProps {
   onFilterChange?: (value: string) => void;
@@ -12,42 +15,23 @@ export const ListFilter: React.FC<IAdminFilterProps> = ({ onFilterChange, onSear
   const [{ filterFilter }, { storeFilterFilter }] = useAdminStore();
 
   return (
-    <Row
-      className="filter-bar field-row"
-      justifyContent="center"
-      alignItems="flex-end"
-      gap="0.5rem"
-    >
-      <Text
+    <Row className="filter-bar field-row" justifyContent="center" gap="1rem">
+      <ClearableFilterText
         onChange={(e) => {
           storeFilterFilter(e.target.value);
           onFilterChange?.(e.target.value);
         }}
-        onKeyUp={(e) => {
-          if (e.code === 'Enter') onSearch?.(filterFilter);
+        onSearch={() => (onSearch ?? onFilterChange)?.(filterFilter)}
+        onClear={() => {
+          storeFilterFilter('');
+          onFilterChange?.('');
+          onSearch?.('');
         }}
         placeholder="Search by keyword"
         name="search"
         value={filterFilter}
       />
-      {!!onSearch && (
-        <IconButton
-          iconType="search"
-          title="Search"
-          onClick={() => {
-            onSearch?.(filterFilter);
-          }}
-        />
-      )}
-      <IconButton
-        iconType="reset"
-        title="Clear the search"
-        onClick={() => {
-          storeFilterFilter('');
-          onFilterChange?.('');
-          onSearch?.('');
-        }}
-      />
+      <FilterAISettings />
     </Row>
   );
 };

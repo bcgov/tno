@@ -120,7 +120,7 @@ export const NotificationFormDetails: React.FC = () => {
           </Col>
         </Row>
         <Show visible={!!values.id}>
-          <Row justifyContent="center">
+          <Row className="field-row" gap="1rem">
             <FormikText width={FieldSize.Small} disabled name="updatedBy" label="Updated By" />
             <FormikDatePicker
               selectedDate={values.updatedOn ? dayjs(values.updatedOn).toString() : undefined}
@@ -131,7 +131,7 @@ export const NotificationFormDetails: React.FC = () => {
               width={FieldSize.Small}
             />
           </Row>
-          <Row justifyContent="center">
+          <Row className="field-row" gap="1rem">
             <FormikText width={FieldSize.Small} disabled name="createdBy" label="Created By" />
             <FormikDatePicker
               selectedDate={values.createdOn ? dayjs(values.createdOn).toString() : undefined}
