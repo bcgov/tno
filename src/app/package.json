@@ -44,6 +44,7 @@
     "dayjs": "1.11.23",
     "dompurify": "3.4.17",
     "formik": "2.4.9",
+    "hls.js": "1.7.4",
     "html-react-parser": "6.1.9",
     "js-beautify": "2.0.3",
     "keycloak-js": "26.2.5",

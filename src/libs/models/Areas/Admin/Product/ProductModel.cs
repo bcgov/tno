@@ -17,6 +17,7 @@ public class ProductModel : BaseTypeWithAuditColumnsModel<int>
     /// <summary>
     /// get/set - Foreign key to the product.
     /// </summary>
+    [System.Text.Json.Serialization.JsonRequired]
     public int TargetProductId { get; set; }
 
     /// <summary>

@@ -31,6 +31,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TNO.Services.Automation", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TNO.Services.ContentAnalysis", "content-analysis\TNO.Services.ContentAnalysis.csproj", "{A8FE00B4-E675-447B-931F-1DD981D6D0A6}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TNO.Services.LiveTranscription", "live-transcription\TNO.Services.LiveTranscription.csproj", "{9FC750F4-8A09-4409-BDAC-B0FC5DE26BFB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU

@@ -1,7 +1,8 @@
 import React from 'react';
 
+import { ClearableFilterText } from '@/editor/components/formpage/ClearableFilterText';
 import { useAdminStore } from '@/editor/store/slices';
-import { IconButton, Row, Text } from '@/shared';
+import { Row } from '@/shared';
 
 interface IIngestFilterProps {
   onFilterChange?: (value: string) => void;
@@ -11,8 +12,8 @@ export const IngestFilter = ({ onFilterChange }: IIngestFilterProps) => {
   const [{ ingestFilter }, { storeIngestFilter }] = useAdminStore();
 
   return (
-    <Row className="filter" justifyContent="center">
-      <Text
+    <Row className="filter-bar field-row" gap="1rem" justifyContent="center">
+      <ClearableFilterText
         name="search"
         placeholder="Search by keyword"
         onChange={(e) => {
@@ -20,10 +21,8 @@ export const IngestFilter = ({ onFilterChange }: IIngestFilterProps) => {
           onFilterChange?.(e.target.value);
         }}
         value={ingestFilter}
-      />
-      <IconButton
-        iconType="reset"
-        onClick={() => {
+        onSearch={() => onFilterChange?.(ingestFilter)}
+        onClear={() => {
           storeIngestFilter('');
           onFilterChange?.('');
         }}

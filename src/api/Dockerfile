@@ -32,11 +32,13 @@ RUN chmod +x /app/entrypoint.sh
 # RUN useradd --create-home appuser
 
 # This volume is the local storage for uploaded files.
-RUN mkdir /data
-VOLUME /data
-RUN chgrp -R 0 /data && \
+# Ownership is set before VOLUME; changes to a volume path after its VOLUME instruction are discarded.
+# /data/live holds Live Events audio when S3 is not configured (local development).
+RUN mkdir -p /data/live && \
+    chgrp -R 0 /data && \
     chmod -R g=u /data && \
     chown -R 1001 /data
+VOLUME /data
 
 # This volume is the local storage for capture A/V files.
 RUN mkdir /av

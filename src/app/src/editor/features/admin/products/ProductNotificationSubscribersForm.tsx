@@ -22,7 +22,7 @@ export interface IProductNotificationSubscribersFormProps {
 export const ProductNotificationSubscribersForm: React.FC<
   IProductNotificationSubscribersFormProps
 > = ({ users, page, quantity, total, setFilter }) => {
-  const { values, setFieldValue } = useFormikContext<IProductModel>();
+  const { values, setFieldValue, isSubmitting } = useFormikContext<IProductModel>();
 
   return (
     <Grid
@@ -31,8 +31,8 @@ export const ProductNotificationSubscribersForm: React.FC<
       itemsPerPage={quantity}
       totalItems={total}
       showPaging
-      onNavigatePage={async (page) => {
-        setFilter((filter) => ({ ...filter, page }));
+      onNavigatePage={async (pageIndex) => {
+        setFilter((filter) => ({ ...filter, page: pageIndex + 1 }));
       }}
       onQuantityChange={async (quantity) => {
         setFilter((filter) => ({ ...filter, page: 1, quantity }));
@@ -51,9 +51,10 @@ export const ProductNotificationSubscribersForm: React.FC<
         { name: 'firstName', label: 'First Name', size: '17%', sortable: true },
         { name: 'email', label: 'Email', size: '40%', sortable: true },
       ]}
-      renderColumns={(row: IUserProductModel, rowIndex) => {
+      renderColumns={(row: IUserProductModel) => {
         return [
           <Checkbox
+            disabled={isSubmitting}
             key="1"
             name={`chk-${row.userId}`}
             checked={row.isSubscribed}

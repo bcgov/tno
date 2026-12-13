@@ -189,6 +189,18 @@
       "problemMatcher": "$msCompile"
     },
     {
+      "label": "build-live-transcription",
+      "command": "dotnet",
+      "type": "process",
+      "args": [
+        "build",
+        "${workspaceFolder}/src/services/live-transcription/TNO.Services.LiveTranscription.csproj",
+        "/property:GenerateFullPaths=true",
+        "/consoleloggerparameters:NoSummary"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
       "label": "publish-transcription",
       "command": "dotnet",
       "type": "process",

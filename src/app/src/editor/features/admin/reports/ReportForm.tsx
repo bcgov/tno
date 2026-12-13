@@ -9,7 +9,6 @@ import { useAdminStore } from '@/editor/store/slices';
 import {
   Button,
   ButtonVariant,
-  Col,
   hasErrors,
   IconButton,
   Modal,
@@ -110,19 +109,16 @@ const ReportForm: React.FC = () => {
   };
 
   return (
-    <styled.ReportForm>
+    <styled.ReportForm className={active === 'subscribers' ? 'subscribers-active' : undefined}>
       <FormikForm
         initialValues={report}
         validationSchema={ReportFormSchema}
         validateOnChange={false}
-        onSubmit={(values, { setSubmitting }) => {
-          handleSubmit(values);
-          setSubmitting(false);
-        }}
+        onSubmit={handleSubmit}
       >
         {({ values, errors, isSubmitting }) => (
           <>
-            <Row className="form-actions">
+            <Row className="form-actions" gap="1rem" alignItems="center">
               <IconButton
                 iconType="back"
                 label="Back to reports"
@@ -131,54 +127,55 @@ const ReportForm: React.FC = () => {
                   navigate('/admin/reports');
                 }}
               />
-              <Col flex="1"></Col>
-              <Button
-                type="submit"
-                disabled={isSubmitting}
-                onClick={() => {
-                  setSavePressed(true);
-                }}
-              >
-                Save
-              </Button>
-              <Button
-                variant={ButtonVariant.secondary}
-                onClick={async () => {
-                  await handlePublish(values);
-                }}
-                disabled={!hasSubscribers(values.subscribers) || isCollectionOnly(values)}
-                title={isCollectionOnly(values) ? collectionOnlySendMessage : undefined}
-              >
-                Send
-              </Button>
-              <Show visible={!!values.id}>
+              <Row className="form-action-buttons" gap="1rem" justifyContent="flex-end">
+                <Button
+                  type="submit"
+                  disabled={isSubmitting}
+                  onClick={() => {
+                    setSavePressed(true);
+                  }}
+                >
+                  Save
+                </Button>
                 <Button
                   variant={ButtonVariant.secondary}
                   onClick={async () => {
-                    await handleSubmit({
-                      ...values,
-                      id: 0,
-                      name: `${values.name}-${new Date().getTime()}`,
-                      ownerId: userInfo?.id,
-                      version: 0,
-                      sections: values.sections.map((section) => ({
-                        ...section,
-                        id: 0,
-                        reportId: 0,
-                        version: 0,
-                      })),
-                      subscribers: [],
-                      instances: [],
-                      events: [],
-                    });
+                    await handlePublish(values);
                   }}
+                  disabled={!hasSubscribers(values.subscribers) || isCollectionOnly(values)}
+                  title={isCollectionOnly(values) ? collectionOnlySendMessage : undefined}
                 >
-                  Copy
+                  Send
                 </Button>
-                <Button onClick={toggle} variant={ButtonVariant.danger} disabled={isSubmitting}>
-                  Delete
-                </Button>
-              </Show>
+                <Show visible={!!values.id}>
+                  <Button
+                    variant={ButtonVariant.secondary}
+                    onClick={async () => {
+                      await handleSubmit({
+                        ...values,
+                        id: 0,
+                        name: `${values.name}-${new Date().getTime()}`,
+                        ownerId: userInfo?.id,
+                        version: 0,
+                        sections: values.sections.map((section) => ({
+                          ...section,
+                          id: 0,
+                          reportId: 0,
+                          version: 0,
+                        })),
+                        subscribers: [],
+                        instances: [],
+                        events: [],
+                      });
+                    }}
+                  >
+                    Copy
+                  </Button>
+                  <Button onClick={toggle} variant={ButtonVariant.danger} disabled={isSubmitting}>
+                    Delete
+                  </Button>
+                </Show>
+              </Row>
             </Row>
             <ReportTemplateContextProvider>
               <Tabs
@@ -273,7 +270,7 @@ const ReportForm: React.FC = () => {
                     <ReportFormPreview />
                   </Show>
                   <Show visible={active === 'subscribers'}>
-                    <ReportFormSubscribers />
+                    <ReportFormSubscribers key={values.id} />
                   </Show>
                   <Show visible={active === 'scheduler'}>
                     <ReportFormScheduler />
@@ -284,36 +281,7 @@ const ReportForm: React.FC = () => {
                   <Show visible={active === 'importexport'}>
                     <ReportFormImportExport />
                   </Show>
-                  <Row justifyContent="center" className="form-actions">
-                    <Button
-                      type="submit"
-                      disabled={isSubmitting}
-                      onClick={() => {
-                        setSavePressed(true);
-                      }}
-                    >
-                      Save
-                    </Button>
-                    <Button
-                      variant={ButtonVariant.secondary}
-                      onClick={async () => {
-                        await handlePublish(values);
-                      }}
-                      disabled={!hasSubscribers(values.subscribers) || isCollectionOnly(values)}
-                      title={isCollectionOnly(values) ? collectionOnlySendMessage : undefined}
-                    >
-                      Send
-                    </Button>
-                    <Show visible={!!values.id}>
-                      <Button
-                        onClick={toggle}
-                        variant={ButtonVariant.danger}
-                        disabled={isSubmitting}
-                      >
-                        Delete
-                      </Button>
-                    </Show>
-                  </Row>
+
                   <Modal
                     headerText="Confirm Removal"
                     body="Are you sure you wish to remove this report?"

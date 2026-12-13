@@ -36,4 +36,28 @@ public enum MessageTarget
 
     [Display(Name = "automation-run-updated")]
     AutomationRunUpdated = 10,
+
+    /// <summary>
+    /// A live event was started, stopped or changed.
+    /// </summary>
+    [Display(Name = "live-event-updated")]
+    LiveEventUpdated = 11,
+
+    /// <summary>
+    /// A final line of a live event's transcript.
+    /// </summary>
+    [Display(Name = "live-transcript")]
+    LiveTranscript = 12,
+
+    /// <summary>
+    /// The partial text of the line currently being recognized.
+    /// </summary>
+    [Display(Name = "live-transcript-interim")]
+    LiveTranscriptInterim = 13,
+
+    /// <summary>
+    /// A keyword group matched during a live event.
+    /// </summary>
+    [Display(Name = "live-keyword-alert")]
+    LiveKeywordAlert = 14,
 }

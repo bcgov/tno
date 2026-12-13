@@ -24,7 +24,7 @@ cp .env.example .env
 ```
 
 Run all commands below from `src/playwright-automation`. After pulling the repository
-restructure, `make move` at the repository root migrates an existing
+restructure, `bash do move` at the repository root migrates an existing
 `playwright-automation/.env` to `src/playwright-automation/.env` without overwriting
 other settings. The manual GitHub Actions workflow uses this directory for dependency
 installation, test execution, and Allure report artifacts.
@@ -36,7 +36,7 @@ After completing the project setup, create a `.env` file in the root directory o
 ### Step 1: Create `.env` File
 
 Copy `.env.example` to `.env`, then fill in the values for your local Docker stack.
-Start it from the repository root with `make up p=main`. The example defaults to
+Start it from the repository root with `bash do docker up -p main`. The example defaults to
 the local nginx gateways on ports 40080 (editor) and 40081 (subscriber).
 
 ### Step 2: Add the following environment variables

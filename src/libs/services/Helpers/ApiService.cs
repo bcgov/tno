@@ -1776,5 +1776,112 @@ public class ApiService : IApiService
     }
     #endregion
 
+
+    #region Live Events
+    /// <summary>
+    /// Make a request to the API to fetch the live event with the specified 'id'.
+    /// </summary>
+    /// <param name="id"></param>
+    /// <returns></returns>
+    public async Task<API.Models.Live.LiveEventModel?> GetLiveEventAsync(int id)
+    {
+        var url = this.Options.ApiUrl.Append($"services/live-events/{id}");
+        return await RetryRequestAsync(async () => await this.OpenClient.GetAsync<API.Models.Live.LiveEventModel?>(url));
+    }
+
+    /// <summary>
+    /// Make a request to the API to fetch the live events that are live.
+    /// </summary>
+    /// <returns></returns>
+    public async Task<IEnumerable<API.Models.Live.LiveEventModel>> FindLiveEventsAsync()
+    {
+        var url = this.Options.ApiUrl.Append($"services/live-events?status={TNO.Entities.LiveEventStatus.Live}");
+        var result = await RetryRequestAsync(async () => await this.OpenClient.GetAsync<API.Models.Live.LiveEventModel[]>(url));
+        return result ?? Array.Empty<API.Models.Live.LiveEventModel>();
+    }
+
+    /// <summary>
+    /// Make a request to the API to fetch the live event's transcript.
+    /// </summary>
+    /// <param name="liveEventId"></param>
+    /// <returns></returns>
+    public async Task<IEnumerable<API.Models.Live.LiveTranscriptModel>> GetLiveTranscriptsAsync(int liveEventId)
+    {
+        var url = this.Options.ApiUrl.Append($"services/live-events/{liveEventId}/transcripts");
+        var result = await RetryRequestAsync(async () => await this.OpenClient.GetAsync<API.Models.Live.LiveTranscriptModel[]>(url));
+        return result ?? Array.Empty<API.Models.Live.LiveTranscriptModel>();
+    }
+
+    /// <summary>
+    /// Make a request to the API to add a final transcript line to the live event.
+    /// </summary>
+    /// <param name="liveEventId"></param>
+    /// <param name="transcript"></param>
+    /// <returns></returns>
+    public async Task<API.Models.Live.LiveTranscriptModel?> AddLiveTranscriptAsync(int liveEventId, API.Models.Live.LiveTranscriptModel transcript)
+    {
+        var url = this.Options.ApiUrl.Append($"services/live-events/{liveEventId}/transcripts");
+        return await RetryRequestAsync(async () => await this.OpenClient.PostAsync<API.Models.Live.LiveTranscriptModel>(url, JsonContent.Create(transcript)));
+    }
+
+    /// <summary>
+    /// Make a request to the API to send the partial text of the line being recognized to browsers.
+    /// </summary>
+    /// <param name="liveEventId"></param>
+    /// <param name="transcript"></param>
+    /// <returns></returns>
+    public async Task SendLiveInterimAsync(int liveEventId, API.Models.Live.LiveTranscriptModel transcript)
+    {
+        var url = this.Options.ApiUrl.Append($"services/live-events/{liveEventId}/interim");
+        var response = await this.OpenClient.PostAsync(url, JsonContent.Create(transcript));
+        response.EnsureSuccessStatusCode();
+    }
+
+    /// <summary>
+    /// Make a request to the API to end the live event.
+    /// </summary>
+    /// <param name="liveEventId"></param>
+    /// <param name="reason"></param>
+    /// <returns></returns>
+    public async Task<API.Models.Live.LiveEventModel?> StopLiveEventAsync(int liveEventId, string reason)
+    {
+        var url = this.Options.ApiUrl.Append($"services/live-events/{liveEventId}/stop?reason={Uri.EscapeDataString(reason)}");
+        return await RetryRequestAsync(async () => await this.OpenClient.PutAsync<API.Models.Live.LiveEventModel>(url));
+    }
+
+    /// <summary>
+    /// Make a request to the API to record the content created from the live event's recording.
+    /// </summary>
+    /// <param name="liveEventId"></param>
+    /// <param name="contentId"></param>
+    /// <returns></returns>
+    public async Task<API.Models.Live.LiveEventModel?> UpdateLiveEventContentAsync(int liveEventId, long contentId)
+    {
+        var url = this.Options.ApiUrl.Append($"services/live-events/{liveEventId}/content/{contentId}");
+        return await RetryRequestAsync(async () => await this.OpenClient.PutAsync<API.Models.Live.LiveEventModel>(url));
+    }
+
+    /// <summary>
+    /// Make a request to the API to fetch the live keyword alert with the specified 'id'.
+    /// </summary>
+    /// <param name="id"></param>
+    /// <returns></returns>
+    public async Task<API.Models.Live.LiveKeywordAlertModel?> GetLiveKeywordAlertAsync(long id)
+    {
+        var url = this.Options.ApiUrl.Append($"services/live-keyword-alerts/{id}");
+        return await RetryRequestAsync(async () => await this.OpenClient.GetAsync<API.Models.Live.LiveKeywordAlertModel?>(url));
+    }
+
+    /// <summary>
+    /// Make a request to the API to determine whether the notification belongs to a live keyword group.
+    /// </summary>
+    /// <param name="notificationId"></param>
+    /// <returns></returns>
+    public async Task<bool> IsLiveKeywordNotificationAsync(int notificationId)
+    {
+        var url = this.Options.ApiUrl.Append($"services/live-keyword-alerts/notifications/{notificationId}");
+        return await RetryRequestAsync(async () => await this.OpenClient.GetAsync<bool>(url));
+    }
+    #endregion
     #endregion
 }

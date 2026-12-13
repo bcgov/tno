@@ -89,22 +89,44 @@ const UserForm: React.FC = () => {
   const [user, setUser] = React.useState<IUserModel>(initUser(type));
   const userId = Number(id);
 
+  const initialAccountType = userId ? undefined : type;
+  const [isLoadingUser, setIsLoadingUser] = React.useState(!!userId);
+  const userLoader = React.useRef({ api, findReports, type });
+  userLoader.current = { api, findReports, type };
+
   React.useEffect(() => {
-    if (!!userId && user?.id !== userId) {
-      setUser({ ...initUser(type), id: userId }); // Do this to stop double fetch.
-      api.getUser(userId).then((data) => {
-        setUser(data);
-        try {
-          findReports({})
-            .then((reportsData) => {
-              setReportOptions(getSortableOptions(reportsData));
-              setReports(reportsData);
-            })
-            .catch(() => {});
-        } catch {}
-      });
+    let current = true;
+    const { api, findReports, type } = userLoader.current;
+    setUser(initUser(type));
+    setAccountTypeChange(false);
+    setOrgChange(false);
+    setIsLoadingUser(!!userId);
+    if (userId) {
+      api.getUser(userId).then(
+        (data) => {
+          if (current) {
+            setUser(data);
+            setIsLoadingUser(false);
+          }
+        },
+        () => {
+          // Keep save disabled when the existing user could not be loaded.
+        },
+      );
+      findReports({}).then(
+        (data) => {
+          if (current) {
+            setReportOptions(getSortableOptions(data));
+            setReports(data);
+          }
+        },
+        () => {},
+      );
     }
-  }, [api, findReports, initUser, type, user?.id, user.isEnabled, userId]);
+    return () => {
+      current = false;
+    };
+  }, [initUser, initialAccountType, userId]);
 
   React.useEffect(() => {
     setActive(tab ?? 'details');
@@ -148,7 +170,7 @@ const UserForm: React.FC = () => {
       };
       try {
         toUpdate.userUpdateHistory = [...(values.userUpdateHistory ?? []), change];
-        handleSave(toUpdate);
+        await handleSave(toUpdate);
       } catch {}
     },
     [dateOfChange, handleSave],
@@ -156,14 +178,15 @@ const UserForm: React.FC = () => {
 
   const handleSubmit = React.useCallback(
     async (values: IUserModel) => {
+      if (isLoadingUser) return;
       if (accountTypeChange || orgChange) {
         toggleAccountBillingChange();
         setUser(values);
       } else {
-        handleSave(values);
+        await handleSave(values);
       }
     },
-    [accountTypeChange, handleSave, orgChange, toggleAccountBillingChange],
+    [accountTypeChange, handleSave, isLoadingUser, orgChange, toggleAccountBillingChange],
   );
 
   const getUserChangeNotes = React.useCallback(() => {
@@ -266,23 +289,63 @@ const UserForm: React.FC = () => {
 
   return (
     <styled.UserForm>
-      <IconButton
-        iconType="back"
-        label="Back to Users"
-        className="back-button"
-        onClick={() => {
-          navigate('/admin/users');
-        }}
-      />
-      <FormikForm
-        initialValues={user}
-        onSubmit={(values, { setSubmitting }) => {
-          handleSubmit(values);
-          setSubmitting(false);
-        }}
-      >
+      <FormikForm initialValues={user} onSubmit={handleSubmit}>
         {({ values, isSubmitting }) => (
           <>
+            <Row className="form-actions" gap="1rem" alignItems="center">
+              <IconButton
+                iconType="back"
+                label="Back to Users"
+                className="back-button"
+                onClick={() => {
+                  navigate('/admin/users');
+                }}
+              />
+              <Row justifyContent="flex-end" className="form-action-buttons" gap="1rem">
+                <Button type="submit" disabled={isSubmitting || isLoadingUser}>
+                  Save
+                </Button>
+                <Show
+                  visible={
+                    values.isEnabled.toString() === 'false' &&
+                    values.id > 0 &&
+                    values.accountType !== UserAccountTypeName.Distribution
+                  }
+                >
+                  <Button
+                    onClick={toggleReactivate}
+                    variant={ButtonVariant.secondary}
+                    disabled={isSubmitting || isLoadingUser}
+                  >
+                    Reactivate
+                  </Button>
+                </Show>
+                <Show
+                  visible={
+                    values.isEnabled.toString() === 'true' &&
+                    values.id > 0 &&
+                    values.accountType !== UserAccountTypeName.Distribution
+                  }
+                >
+                  <Button
+                    onClick={toggleDeactivate}
+                    variant={ButtonVariant.secondary}
+                    disabled={isSubmitting || isLoadingUser}
+                  >
+                    Deactivate
+                  </Button>
+                </Show>
+                <Show visible={!!values.id}>
+                  <Button
+                    onClick={toggleDelete}
+                    variant={ButtonVariant.red}
+                    disabled={isSubmitting || isLoadingUser}
+                  >
+                    Delete
+                  </Button>
+                </Show>
+              </Row>
+            </Row>
             <Col>
               <Tabs
                 tabs={
@@ -380,53 +443,6 @@ const UserForm: React.FC = () => {
                   </Show>
                 </Show>
               </Tabs>
-              <Row justifyContent="center" className="form-inputs">
-                <Button type="submit" disabled={isSubmitting} className="button-actions">
-                  Save
-                </Button>
-                <Show
-                  visible={
-                    values.isEnabled.toString() === 'false' &&
-                    values.id > 0 &&
-                    values.accountType !== UserAccountTypeName.Distribution
-                  }
-                >
-                  <Button
-                    className="button-actions"
-                    onClick={toggleReactivate}
-                    variant={ButtonVariant.secondary}
-                    disabled={isSubmitting}
-                  >
-                    Reactivate
-                  </Button>
-                </Show>
-                <Show
-                  visible={
-                    values.isEnabled.toString() === 'true' &&
-                    values.id > 0 &&
-                    values.accountType !== UserAccountTypeName.Distribution
-                  }
-                >
-                  <Button
-                    className="button-actions"
-                    onClick={toggleDeactivate}
-                    variant={ButtonVariant.secondary}
-                    disabled={isSubmitting}
-                  >
-                    Deactivate
-                  </Button>
-                </Show>
-                <Show visible={!!values.id}>
-                  <Button
-                    className="button-actions"
-                    onClick={toggleDelete}
-                    variant={ButtonVariant.red}
-                    disabled={isSubmitting}
-                  >
-                    Delete
-                  </Button>
-                </Show>
-              </Row>
             </Col>
             {/* delete account modal */}
             <Modal
@@ -469,7 +485,7 @@ const UserForm: React.FC = () => {
               type="default"
               confirmText="Reactivate"
               onConfirm={async () => {
-                handleUserActivation(values, UserChangeTypeName.Enable);
+                await handleUserActivation(values, UserChangeTypeName.Enable);
                 toggleReactivate();
               }}
             />
@@ -499,7 +515,7 @@ const UserForm: React.FC = () => {
               type="default"
               confirmText="Deactivate"
               onConfirm={async () => {
-                handleUserActivation(values, UserChangeTypeName.Disable);
+                await handleUserActivation(values, UserChangeTypeName.Disable);
                 toggleDeactivate();
               }}
             />
@@ -528,9 +544,9 @@ const UserForm: React.FC = () => {
               hide={toggleAccountBillingChange}
               type="default"
               confirmText="Confirm"
-              onConfirm={() => {
+              onConfirm={async () => {
                 try {
-                  handleSave(values);
+                  await handleSave(values);
                 } finally {
                   toggleAccountBillingChange();
                 }

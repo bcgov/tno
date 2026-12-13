@@ -27,7 +27,8 @@ export const useToastError = () => {
           <p>{e.message}</p>
           {e.detail && <p>{e.detail}</p>}
         </Col>,
-        {},
+        // The same failure (e.g. a page's parallel requests, or a retry) shows one toast at a time.
+        { toastId: `${e.status ?? ''}|${e.message}` },
       );
     });
   }, [errors]);

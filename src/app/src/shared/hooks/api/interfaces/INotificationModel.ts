@@ -1,5 +1,6 @@
 import {
   IFilterSettingsModel,
+  ILiveKeywordGroupModel,
   INotificationInstanceModel,
   INotificationTemplateModel,
   ISortableModel,
@@ -21,4 +22,6 @@ export interface INotificationModel extends ISortableModel<number> {
   alertOnIndex: boolean;
   subscribers: IUserNotificationModel[];
   instances?: INotificationInstanceModel[];
+  /** The live keyword group that owns this notification; saved with the notification. */
+  liveKeywordGroup?: ILiveKeywordGroupModel;
 }

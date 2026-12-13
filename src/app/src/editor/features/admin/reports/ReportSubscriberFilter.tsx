@@ -1,36 +1,44 @@
 import { useFormikContext } from 'formik';
 import React from 'react';
 
-import { useAdminStore } from '@/editor/store/slices';
-import { Checkbox, IconButton, Row, Text, type IReportModel, type IUserFilter } from '@/shared';
+import { ClearableFilterText } from '@/editor/components/formpage/ClearableFilterText';
+import { Checkbox, Row, type IReportModel, type IUserFilter } from '@/shared';
 
 interface IAdminFilterProps {
+  filter: IUserFilter;
   onFilterChange?: (value: IUserFilter) => void;
   onSearch?: (value?: IUserFilter) => void;
 }
 
 export const ReportSubscriberFilter: React.FC<IAdminFilterProps> = ({
+  filter,
   onFilterChange,
   onSearch,
 }) => {
   const { values } = useFormikContext<IReportModel>();
-  const [{ reportSubscriberFilter }, { storeReportSubscriberFilter }] = useAdminStore();
+  const [keyword, setKeyword] = React.useState(filter.keyword ?? '');
+  const reportSubscriberFilter = { ...filter, keyword };
 
   return (
-    <Row className="filter-bar" justifyContent="center">
-      <Text
+    <Row className="filter-bar field-row" gap="1rem">
+      <ClearableFilterText
+        onClear={() => {
+          setKeyword('');
+          onFilterChange?.({});
+          onSearch?.();
+        }}
         onChange={(e) => {
           const filter = { ...reportSubscriberFilter, keyword: e.target.value };
-          storeReportSubscriberFilter(filter);
+          setKeyword(filter.keyword ?? '');
           onFilterChange?.(filter);
         }}
-        onKeyUp={(e) => {
-          if (e.code === 'Enter') onSearch?.(reportSubscriberFilter);
+        onSearch={() => {
+          onSearch?.(reportSubscriberFilter);
         }}
         placeholder="Search by keyword"
         name="search"
         value={reportSubscriberFilter.keyword}
-      ></Text>
+      />
       <Checkbox
         name="isSubscribed"
         label="Is subscribed"
@@ -40,25 +48,9 @@ export const ReportSubscriberFilter: React.FC<IAdminFilterProps> = ({
             ...reportSubscriberFilter,
             isSubscribedToReportId: e.target.checked ? values.id : undefined,
           };
-          storeReportSubscriberFilter(filter);
+          setKeyword(filter.keyword ?? '');
           onFilterChange?.(filter);
           onSearch?.(filter);
-        }}
-      />
-      {!!onSearch && (
-        <IconButton
-          iconType="search"
-          onClick={() => {
-            onSearch?.(reportSubscriberFilter);
-          }}
-        />
-      )}
-      <IconButton
-        iconType="reset"
-        onClick={() => {
-          storeReportSubscriberFilter({});
-          onFilterChange?.({});
-          onSearch?.();
         }}
       />
     </Row>

@@ -2,30 +2,39 @@ import { useFormikContext } from 'formik';
 import React from 'react';
 
 import { useUsers } from '@/editor/store/hooks/admin';
-import { formatDate, Grid, Link, type IUserModel, type IUserReportModel } from '@/shared';
+import {
+  Button,
+  formatDate,
+  Grid,
+  Link,
+  Show,
+  type IUserModel,
+  type IUserReportModel,
+} from '@/shared';
+
+import { useUserSubscriptions } from './hooks/useUserSubscriptions';
 
 export const UserReportSubscriptions: React.FC = () => {
   const { values } = useFormikContext<IUserModel>();
   const [, { getUserReportSubscriptions }] = useUsers();
 
-  const [subscriptions, setSubscriptions] = React.useState<IUserReportModel[]>([]);
-
-  React.useEffect(() => {
-    if (subscriptions.length === 0 && values.id) {
-      getUserReportSubscriptions(values.id)
-        .then((data) => {
-          setSubscriptions(data);
-        })
-        .catch(() => {});
-    }
-  }, [getUserReportSubscriptions, subscriptions.length, values.id]);
+  const { subscriptions, isLoading, error, retry } = useUserSubscriptions<IUserReportModel>(
+    values.id,
+    values.version,
+    getUserReportSubscriptions,
+  );
 
   return (
     <div className="subscriber-list">
+      <Show visible={error}>
+        <div role="alert">
+          Unable to load subscriptions. <Button onClick={retry}>Retry</Button>
+        </div>
+      </Show>
       <Grid
+        isLoading={isLoading}
         items={subscriptions}
         showPaging={false}
-        onSortChange={async (column, direction) => {}}
         renderHeader={() => [
           { name: 'report.name', label: 'Name' },
           { name: 'userId', label: 'Received through' },

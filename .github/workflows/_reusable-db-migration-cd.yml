@@ -2,6 +2,10 @@ name: Reusable DB Migration CD
 
 on:
   workflow_call:
+    outputs:
+      image:
+        description: Immutable image used by the successful migration pod.
+        value: ${{ jobs.migrate.outputs.image }}
     inputs:
       environment:
         required: true
@@ -34,6 +38,8 @@ jobs:
     name: Run Migration
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    outputs:
+      image: ${{ steps.migration-image.outputs.image }}
     steps:
       - uses: actions/checkout@v6
 
@@ -180,6 +186,12 @@ jobs:
 
           echo "--- migration logs ---"
           oc logs ${{ env.IMAGE_NAME }} -n ${{ inputs.openshift_namespace }}
+
+      - name: Capture tested migration image
+        id: migration-image
+        env:
+          NAMESPACE: ${{ inputs.openshift_namespace }}
+        run: python3 .github/scripts/promote_release.py migration-image
 
       - name: Cleanup Migration Pod
         if: always()

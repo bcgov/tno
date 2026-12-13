@@ -5,6 +5,9 @@ import { useAdminStore, type IAdminState } from '@/editor/store/slices';
 import {
   useApiAdminNotifications,
   type IDashboardFilter,
+  type ILiveKeywordAlertModel,
+  type ILiveKeywordSubscriberModel,
+  type ILiveNotificationTestModel,
   type INotificationFilter,
   type INotificationInstanceModel,
   type INotificationModel,
@@ -27,6 +30,17 @@ interface INotificationController {
     contentId?: number,
   ) => Promise<INotificationModel>;
   getDashboard: (filter: IDashboardFilter) => Promise<INotificationInstanceModel[]>;
+  findLiveUsers: (keyword: string) => Promise<ILiveKeywordSubscriberModel[]>;
+  findLiveAlerts: (id: number) => Promise<ILiveKeywordAlertModel[]>;
+  previewLiveNotification: (
+    id: number,
+    model: ILiveNotificationTestModel,
+  ) => Promise<INotificationResultModel>;
+  sendLiveNotification: (
+    id: number,
+    to: string,
+    model: ILiveNotificationTestModel,
+  ) => Promise<INotificationModel>;
 }
 
 export const useNotifications = (): [IAdminState, INotificationController] => {
@@ -103,6 +117,36 @@ export const useNotifications = (): [IAdminState, INotificationController] => {
         const response = await dispatch<INotificationModel>(
           'send-Notification',
           async () => await api.sendNotification(model, to, contentId),
+        );
+        return response.data;
+      },
+      findLiveUsers: async (keyword: string) => {
+        const response = await dispatch<ILiveKeywordSubscriberModel[]>(
+          'find-live-users',
+          async () => await api.findLiveUsers(keyword),
+          undefined,
+          true,
+        );
+        return response.data;
+      },
+      findLiveAlerts: async (id: number) => {
+        const response = await dispatch<ILiveKeywordAlertModel[]>(
+          'find-live-alerts',
+          async () => await api.findLiveAlerts(id),
+        );
+        return response.data;
+      },
+      previewLiveNotification: async (id: number, model: ILiveNotificationTestModel) => {
+        const response = await dispatch<INotificationResultModel>(
+          'preview-live-notification',
+          async () => await api.previewLiveNotification(id, model),
+        );
+        return response.data;
+      },
+      sendLiveNotification: async (id: number, to: string, model: ILiveNotificationTestModel) => {
+        const response = await dispatch<INotificationModel>(
+          'send-live-notification',
+          async () => await api.sendLiveNotification(id, to, model),
         );
         return response.data;
       },

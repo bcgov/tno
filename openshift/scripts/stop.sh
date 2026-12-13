@@ -26,6 +26,7 @@ scale nginx-subscriber 0 deployment $env
 scale charts-api 0 deployment $env
 scale ffmpeg-service 0 deployment $env
 scale transcription-service 0 deployment $env
+scale live-transcription-service 0 deployment $env
 
 # Kafka Consumers
 scale folder-collection-service 0 deployment $env

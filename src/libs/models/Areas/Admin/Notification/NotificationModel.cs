@@ -66,6 +66,12 @@ public class NotificationModel : BaseTypeWithAuditColumnsModel<int>
     /// get - List of users who are subscribed to this notification (many-to-many).
     /// </summary>
     public virtual IEnumerable<UserModel> Subscribers { get; set; } = Array.Empty<UserModel>();
+
+    /// <summary>
+    /// get/set - The live keyword group that owns this notification, or null for any other notification.
+    /// Its name, description, keywords and on/off are saved with the notification.
+    /// </summary>
+    public API.Models.Live.LiveKeywordGroupModel? LiveKeywordGroup { get; set; }
     #endregion
 
     #region Constructors

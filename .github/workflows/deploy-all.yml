@@ -50,6 +50,7 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read
   security-events: write
 
 env:
@@ -406,12 +407,91 @@ jobs:
           resource_name: ${{ matrix.deployment }}
           rollout_timeout: 300s
 
+  # Save the release before entering the protected environment. A failed/skipped
+  # selected phase must never produce a promotable release.
+  prepare-promotion:
+    name: Record verified TEST release
+    needs: [detect-changes, build, db-migration, deploy-api, deploy-services, deploy-frontend]
+    if: >-
+      ${{
+        always() && !cancelled() && inputs.environment == 'test' &&
+        needs.detect-changes.result == 'success' &&
+        (needs.build.result == 'success' || (needs.build.result == 'skipped' && needs.detect-changes.outputs.has_builds == 'false')) &&
+        (needs.db-migration.result == 'success' || needs.detect-changes.outputs.run_db_migration == 'false') &&
+        (needs.deploy-api.result == 'success' || needs.detect-changes.outputs.deploy_api == 'false') &&
+        (needs.deploy-services.result == 'success' || needs.detect-changes.outputs.deploy_services == 'false') &&
+        (needs.deploy-frontend.result == 'success' || needs.detect-changes.outputs.deploy_frontend == 'false') &&
+        (needs.detect-changes.outputs.deploy_api == 'true' || needs.detect-changes.outputs.deploy_services == 'true' ||
+         needs.detect-changes.outputs.deploy_frontend == 'true' || needs.detect-changes.outputs.run_db_migration == 'true')
+      }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Require a configured PROD approval gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/environments/prod" > prod-environment.json
+          python3 - <<'PY'
+          import json
+          env = json.load(open('prod-environment.json'))
+          assert any(rule['type'] == 'required_reviewers' and rule.get('reviewers')
+                     for rule in env['protection_rules']), 'Configure required reviewers on the prod environment before promotion.'
+          PY
+      - uses: ./.github/actions/install-oc
+      - uses: ./.github/actions/openshift-login
+        with:
+          token: ${{ secrets.OPENSHIFT_TOKEN }}
+          server: ${{ env.OPENSHIFT_SERVER }}
+      - name: Capture running TEST digests
+        env:
+          DEPLOY_API: ${{ needs.detect-changes.outputs.deploy_api }}
+          SERVICE_MATRIX: ${{ needs.detect-changes.outputs.service_matrix }}
+          FRONTEND_MATRIX: ${{ needs.detect-changes.outputs.frontend_matrix }}
+          RUN_MIGRATION: ${{ needs.detect-changes.outputs.run_db_migration }}
+          MIGRATION_IMAGE: ${{ needs.db-migration.outputs.image }}
+        run: python3 .github/scripts/promote_release.py capture
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tested-release-${{ github.run_id }}
+          path: release.json
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+
+  promote-prod:
+    name: Approve and promote TEST images to PROD
+    needs: prepare-promotion
+    if: ${{ !cancelled() && needs.prepare-promotion.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: prod
+    concurrency:
+      group: deploy-all-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-release-${{ github.run_id }}
+      - uses: ./.github/actions/install-oc
+      - uses: ./.github/actions/openshift-login
+        with:
+          token: ${{ secrets.OPENSHIFT_TOKEN }}
+          server: ${{ env.OPENSHIFT_SERVER }}
+      - name: Login to ACR
+        env:
+          ACR_USERNAME: ${{ secrets.ACR_USERNAME }}
+          ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
+        run: printf '%s' "$ACR_PASSWORD" | docker login "$ACR_URL" -u "$ACR_USERNAME" --password-stdin
+      - name: Promote the approved release without rebuilding
+        run: python3 .github/scripts/promote_release.py promote
+
   # ---------------------------------------------------------------------------
   # Summary
   # ---------------------------------------------------------------------------
   summary:
     name: Deployment Summary
-    needs: [validate-request, detect-changes, validate-components, build, db-migration, deploy-api, deploy-services, deploy-frontend]
+    needs: [validate-request, detect-changes, validate-components, build, db-migration, deploy-api, deploy-services, deploy-frontend, prepare-promotion, promote-prod]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -429,6 +509,8 @@ jobs:
           echo "| Deploy API | ${{ needs.deploy-api.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Deploy Services | ${{ needs.deploy-services.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Deploy Frontend | ${{ needs.deploy-frontend.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Record TEST release | ${{ needs.prepare-promotion.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Approved PROD promotion | ${{ needs.promote-prod.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Detail | Value |" >> $GITHUB_STEP_SUMMARY
           echo "|--------|-------|" >> $GITHUB_STEP_SUMMARY

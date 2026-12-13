@@ -18,6 +18,7 @@ using Microsoft.OpenApi;
 using Prometheus;
 using Swashbuckle.AspNetCore.SwaggerGen;
 using TNO.API.BackgroundWorkItem;
+using TNO.API.Areas.Helpers;
 using TNO.API.Config;
 using TNO.API.Helpers;
 using TNO.API.Keycloak;
@@ -28,6 +29,7 @@ using TNO.Core.Extensions;
 using TNO.Core.Http;
 using TNO.Core.Storage;
 using TNO.Core.Storage.Configuration;
+using TNO.Core.Storage.Live;
 using TNO.DAL;
 using TNO.Kafka;
 using TNO.Keycloak;
@@ -194,6 +196,10 @@ builder.Services
     .AddScoped<IFilterAIHelper, FilterAIHelper>()
     .AddScoped<IWorkOrderHelper, WorkOrderHelper>()
     .AddScoped<IImpersonationHelper, ImpersonationHelper>()
+    .Configure<LiveEventOptions>(config.GetSection("LiveEvents"))
+    .AddScoped<ILiveEventMessenger, LiveEventMessenger>()
+    .AddSingleton<LiveIngestState>()
+    .AddLiveMediaStore(config)
     .AddChesService(config.GetSection("CHES"))
     .Configure<S3Options>(config.GetSection("S3"))
     .AddSingleton<IS3StorageService, S3StorageService>()

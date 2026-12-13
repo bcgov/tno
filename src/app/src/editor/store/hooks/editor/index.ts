@@ -2,6 +2,7 @@ export * from './useAVOverviewInstances';
 export * from './useContent';
 export * from './useContentAnalysis';
 export * from './useFolders';
+export * from './useLiveEvents';
 export * from './usehooks-ts';
 export * from './useNotifications';
 export * from './useReportInstances';
