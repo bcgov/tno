@@ -31,6 +31,12 @@ def pod(image=IMAGE, ready=True):
 
 
 class PromotionTests(unittest.TestCase):
+    def setUp(self):
+        # Every PROD workload exists unless a test says otherwise.
+        exists = patch.object(release, 'exists', return_value=True)
+        exists.start()
+        self.addCleanup(exists.stop)
+
     def test_capture_uses_running_digest_not_mutable_tag(self):
         self.assertEqual(release.running_image(workload(), [pod()], release.REGISTRY + '/api'), IMAGE)
 
@@ -156,6 +162,52 @@ class PromotionTests(unittest.TestCase):
         migration = yaml.safe_load((ROOT / '.github/workflows/_reusable-db-migration-cd.yml').read_text())['jobs']['migrate']
         names = [s.get('name') for s in migration['steps']]
         self.assertLess(names.index('Capture tested migration image'), names.index('Cleanup Migration Pod'))
+
+    def test_record_job_runs_in_the_test_environment_for_its_token(self):
+        jobs = yaml.safe_load((ROOT / '.github/workflows/deploy-all.yml').read_text())['jobs']
+        self.assertEqual(jobs['prepare-promotion']['environment'], '${{ inputs.environment }}')
+
+    def test_workload_missing_from_prod_is_skipped_and_reported(self):
+        calls = []
+        manifest = self.manifest()
+        migrated = release.REGISTRY + '/contentmigration-service@sha256:' + 'e' * 64
+        manifest['workloads'].append({'kind': 'deployment', 'name': 'contentmigration-service', 'image': migrated})
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.dict(os.environ, GITHUB_SHA='commit', GITHUB_RUN_ID='123', GITHUB_STEP_SUMMARY=temp + '/summary'), \
+                patch.object(release, 'exists', side_effect=lambda ns, r: r != 'deployment/contentmigration-service'), \
+                patch.object(release, 'get', return_value=workload()), \
+                patch.object(release, 'run', side_effect=lambda *args, **kw: calls.append(args)), \
+                patch.object(release, 'migrate'), \
+                patch.object(release.subprocess, 'run', side_effect=lambda args, **kw: calls.append(tuple(args))):
+            release.promote(manifest)
+            summary = Path(temp + '/summary').read_text()
+        self.assertFalse(any('contentmigration-service' in str(c) for c in calls))
+        self.assertEqual([c[4] for c in calls if c[0] == 'bash'], ['api', 'api-services'])
+        self.assertIn('`deployment/contentmigration-service`', summary)
+
+    def test_first_release_of_an_image_has_no_backup_and_still_promotes(self):
+        calls = []
+
+        def run(*args, **kw):
+            calls.append(args)
+            if args[:4] == ('docker', 'buildx', 'imagetools', 'inspect') and args[4].endswith(':prod'):
+                raise release.subprocess.CalledProcessError(1, args, stderr='ERROR: ...:prod: not found')
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.dict(os.environ, GITHUB_SHA='commit', GITHUB_RUN_ID='123', GITHUB_STEP_SUMMARY=temp + '/summary'), \
+                patch.object(release, 'get', return_value=workload()), \
+                patch.object(release, 'run', side_effect=run), patch.object(release, 'migrate'), \
+                patch.object(release.subprocess, 'run', side_effect=lambda args, **kw: calls.append(tuple(args))):
+            release.promote(self.manifest())
+        tags = [c[c.index('--tag') + 1] for c in calls if '--tag' in c]
+        self.assertFalse(any(t.endswith(':prod-backup') for t in tags))
+        self.assertIn(release.REGISTRY + '/api:prod', tags)
+        self.assertEqual(len([c for c in calls if c[0] == 'bash']), 2)
+
+    def test_registry_errors_other_than_not_found_still_stop_the_promotion(self):
+        error = release.subprocess.CalledProcessError(1, 'inspect', stderr='unauthorized: authentication required')
+        with patch.object(release, 'run', side_effect=error):
+            with self.assertRaises(release.subprocess.CalledProcessError):
+                release.tag_exists(release.REGISTRY + '/api:prod')
 
 
 if __name__ == '__main__':

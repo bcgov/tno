@@ -32,7 +32,36 @@ The workflow calls `deploy-all.yml` with `deploy_scope: changed`.
 | `dev` | `dev` | `:dev` | Runs when detected |
 | `master` | `test` | `:test` | Runs when detected |
 
-Production is not wired into this flow yet.
+A `master` release that passes in TEST continues to PROD after an approval:
+
+1. **Record verified TEST release** (`prepare-promotion`) runs in the `test` GitHub
+   environment, for TEST's `OPENSHIFT_TOKEN`. It reads the digest every selected TEST
+   workload is running and saves them, with the tested migration image, as the
+   `tested-release-<run id>` artifact.
+2. **Approve and promote TEST images to PROD** (`promote-prod`) runs in the `prod`
+   environment, which requires a reviewer's approval. After approval,
+   `promote_release.py promote`:
+   - checks every workload and image first and changes nothing if one is wrong;
+   - tags each image's current `:prod` as `:prod-backup` (an image released to PROD
+     for the first time has no `:prod` yet and is not backed up);
+   - runs the tested migration in PROD, then tags the tested digests `:prod`;
+   - rolls out the API StatefulSet, the API Deployment, the services, then the frontends.
+
+   A workload TEST runs but PROD does not have (`contentmigration-service`) is skipped
+   with a warning and listed in the summary; promotion never creates a workload. New
+   objects, Kafka topics and env changes are done in PROD by hand before approving.
+
+The `prod` environment needs its own `OPENSHIFT_TOKEN` secret: the token of the
+`pipeline` service account in `9b301c-prod` (`edit` there), from its
+`pipeline-token-*` secret:
+
+```bash
+oc -n 9b301c-prod get secret --field-selector type=kubernetes.io/service-account-token | grep pipeline
+oc -n 9b301c-prod get secret <pipeline-token-name> -o jsonpath='{.data.token}' | base64 -d \
+  | gh secret set OPENSHIFT_TOKEN --env prod --repo bcgov/tno
+```
+
+Without it the approval runs and the promotion fails at the OpenShift login.
 
 ### Manual Deploy
 

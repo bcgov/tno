@@ -425,6 +425,8 @@ jobs:
          needs.detect-changes.outputs.deploy_frontend == 'true' || needs.detect-changes.outputs.run_db_migration == 'true')
       }}
     runs-on: ubuntu-latest
+    # Reads TEST with TEST's OPENSHIFT_TOKEN, an environment secret: without this the job has no token.
+    environment: ${{ inputs.environment }}
     steps:
       - uses: actions/checkout@v6
       - name: Require a configured PROD approval gate
