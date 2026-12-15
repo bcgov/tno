@@ -66,6 +66,13 @@
     }
   }
   var storyAnchors = new HashSet<long>();
+  // The "top" link on each story goes to the top of the report's table of contents: the
+  // first Table of Contents section that renders (the skip conditions below), or the top
+  // of the report when there is none.
+  var tocSection = Sections.FirstOrDefault(s => s.Value.IsEnabled
+    && s.Value.SectionType == ReportSectionType.TableOfContents
+    && !(!s.Value.Content.Any() && s.Value.Settings.HideEmpty)).Value;
+  var topAnchor = tocSection != null ? "toc-top" : "top";
   var startChartGroup = -1;
   var endChartGroup = false;
   for (var index = 0; index < Sections.Count(); index++)
@@ -101,6 +108,11 @@
       @:<td style="padding:1rem;">
     }
 
+    @if (tocSection != null && section.Value.Id == tocSection.Id)
+    {
+      <a id="toc-top" name="toc-top"></a>
+    }
+
     @if (!String.IsNullOrEmpty(section.Value.Settings.Label))
     {
       <div style="color:#41393B; width:100%; background-color:#F0EEEE; margin: 20px 0px 10px 0px; padding: 4px"> <h2 font-size="16px"><a id="section-@section.Value.Id" name="section-@section.Value.Id">@section.Value.Settings.Label</a></h2></div>
@@ -119,7 +131,7 @@
         if ((!tableSection.Value.Settings.InTableOfContents.HasValue || tableSection.Value.Settings.InTableOfContents.Value)
           && (!tableSection.Value.Settings.HideEmpty || tableSection.Value.Content.Any()) && tableSection.Value.IsEnabled)
         {
-          <div id="toc" name="toc">
+          <div>
             <div style="border-bottom:1px solid #675f62; margin: 2px 0 4px 0;">
               <a style="color:#41393B; text-decoration:none;" href="#section-@tableSection.Value.Id"><strong>@tableSection.Value.Settings.Label</strong></a>
             </div>
@@ -251,7 +263,7 @@
               <td align="right">
                 <span style="border: 1px solid #ccc; padding:4px 6px; text-transform: uppercase;">
                   <span><a style="text-decoration:none; color: #6750a4; " href="#toc-item-@itemAnchor">Back</a></span>
-                  <span> | <a style="text-decoration:none; color: #6750a4; " href="#top">top</a></span>
+                  <span> | <a style="text-decoration:none; color: #6750a4; " href="#@topAnchor">top</a></span>
                   @if (hasPrev )
                   {
                   <span> | <a style="text-decoration:none; color: #6750a4; " href="#item-@prev">previous</a></span>
