@@ -390,7 +390,7 @@
       var src = !System.String.IsNullOrWhiteSpace(section.Value.Settings.UrlCache) ? section.Value.Settings.UrlCache : section.Value.Settings.Url;
       var alt = section.Value.Settings.Label;
       <div>
-        <img style="height:100%;width:100%;max-width:3024px" src="@src" alt="@alt" />
+        <img style="height:auto;width:100%;max-width:3024px" src="@src" alt="@alt" />
       </div>
     }
     else if (section.Value.SectionType == ReportSectionType.Data)

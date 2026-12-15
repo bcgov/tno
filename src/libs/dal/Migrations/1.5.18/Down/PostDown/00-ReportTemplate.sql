@@ -1,7 +1,7 @@
 DO $$
 BEGIN
 
--- Custom Report: restore the 1.5.5 template (with the 1.5.14 time zone), whose "top" link goes to the top of the report.
+-- Custom Report: restore the template in use before 1.5.18 (1.5.5, the 1.5.14 time zone and the image section height:auto fix), whose "top" link goes to the top of the report.
 UPDATE public."report_template" SET
     "body" = '@inherits RazorEngineCore.RazorEngineTemplateBase<TNO.TemplateEngine.Models.Reports.ReportEngineContentModel>
 @using System
@@ -383,7 +383,7 @@ UPDATE public."report_template" SET
       var src = !System.String.IsNullOrWhiteSpace(section.Value.Settings.UrlCache) ? section.Value.Settings.UrlCache : section.Value.Settings.Url;
       var alt = section.Value.Settings.Label;
       <div>
-        <img style="height:100%;width:100%;max-width:3024px" src="@src" alt="@alt" />
+        <img style="height:auto;width:100%;max-width:3024px" src="@src" alt="@alt" />
       </div>
     }
     else if (section.Value.SectionType == ReportSectionType.Data)
