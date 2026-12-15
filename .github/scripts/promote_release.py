@@ -20,6 +20,22 @@ def get(namespace, resource, *args):
     return json.loads(run("oc", "get", resource, "-n", namespace, *args, "-o", "json"))
 
 
+def exists(namespace, resource):
+    """True when the resource exists; any other oc failure (login, permissions) still raises."""
+    return bool(run("oc", "get", resource, "-n", namespace, "--ignore-not-found", "-o", "name"))
+
+
+def tag_exists(image):
+    """True when the ACR tag exists. Only a missing manifest counts as absent; any other failure raises."""
+    try:
+        run("docker", "buildx", "imagetools", "inspect", image)
+        return True
+    except subprocess.CalledProcessError as error:
+        if "not found" in (error.stderr or "").lower():
+            return False
+        raise
+
+
 def repository(image):
     return image.split("@", 1)[0].split(":", 1)[0]
 
@@ -134,6 +150,7 @@ def promote(manifest):
         raise ValueError("Release artifact does not belong to this workflow run")
     # Preflight every workload and image before changing PROD.
     planned = []
+    skipped = []
     images = set()
     for entry in manifest["workloads"]:
         if entry["kind"] not in {"deployment", "statefulset"} or not re.fullmatch(r"[a-z0-9-]+", entry["name"]):
@@ -142,7 +159,14 @@ def promote(manifest):
         if not repo.startswith(REGISTRY + "/"):
             raise ValueError("Unexpected registry")
         digest_image(entry["image"], repo)
-        workload = get(PROD, f"{entry['kind']}/{entry['name']}")
+        resource = f"{entry['kind']}/{entry['name']}"
+        # TEST runs workloads PROD does not (contentmigration-service). Promoting never creates a
+        # workload: one missing from PROD is reported and skipped, the rest of the release goes ahead.
+        if not exists(PROD, resource):
+            print(f"::warning::{resource} does not exist in {PROD}; skipped", flush=True)
+            skipped.append(resource)
+            continue
+        workload = get(PROD, resource)
         container = container_for(workload, repo)["name"]
         planned.append((entry, container))
         images.add(entry["image"])
@@ -153,10 +177,14 @@ def promote(manifest):
         images.add(image)
     for image in sorted(images):
         run("docker", "buildx", "imagetools", "inspect", image)
-    # Preserve the existing PROD tag for manual rollback. Missing current tags fail closed.
+    # Preserve the existing PROD tag for manual rollback. An image released to PROD for the first
+    # time (a new service) has no :prod tag and nothing to preserve; any other failure stops here.
     for image in sorted(images):
         repo = repository(image)
-        run("docker", "buildx", "imagetools", "create", "--tag", f"{repo}:prod-backup", f"{repo}:prod")
+        if tag_exists(f"{repo}:prod"):
+            run("docker", "buildx", "imagetools", "create", "--tag", f"{repo}:prod-backup", f"{repo}:prod")
+        else:
+            print(f"{repo}:prod does not exist yet (first release); no prod-backup tag", flush=True)
     if pod:
         migrate(pod)
     for image in sorted(images):
@@ -168,6 +196,8 @@ def promote(manifest):
                         entry["kind"], entry["name"], "1200s", entry["image"], container], check=True)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         summary.write(f"## PROD promotion completed\n\nDeployed TEST release `{manifest['sha']}` by digest.\n")
+        if skipped:
+            summary.write("\nNot in PROD, skipped: " + ", ".join(f"`{r}`" for r in skipped) + "\n")
 
 
 if __name__ == "__main__":

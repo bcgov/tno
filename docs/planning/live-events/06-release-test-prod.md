@@ -13,6 +13,31 @@ release (PR #2760, promoted in #2763 together with #2764 and #2765). TEST was pr
 
 PROD is read-only for agents: a person with PROD access runs every PROD command.
 
+**How PROD was actually released (2026-12-13).** The workflow route could not be used: the
+"Record verified TEST release" job had no `environment:` and failed its OpenShift login (401), and
+the `prod` GitHub environment had no `OPENSHIFT_TOKEN`. PR #2768 fixes the workflow;
+`.github/DEPLOYMENT.md` says how to add the token. PROD was released by hand instead, from what
+Auto Deploy had just put in TEST rather than from `release-923ca5d35`:
+
+```bash
+A=bcgov-c4awhwfpcremdbga.azurecr.io; AUTH=~/snap/docker/current/.docker/config.json   # deploy.sh's ACR login
+# 1. Freeze what TEST runs (after checking each :test digest against TEST's pods), and keep PROD's.
+#    skopeo copy --all keeps the digest exactly; docker buildx imagetools create re-wraps
+#    single-platform images in a new index, with a different digest.
+for img in <the 23 images deploy.sh tags> db-migration; do
+  skopeo copy --all --authfile $AUTH docker://$A/$img:test docker://$A/$img:release-9313677
+  skopeo copy --all --authfile $AUTH docker://$A/$img:prod docker://$A/$img:rollback-prod-20261213
+done
+# 2. Migration 1.5.17, then every workload (`bash do oc deploy` has no -y: it does not ask).
+bash do oc deploy -e prod -t release-9313677 -n db-migration
+bash do oc deploy -e prod -t release-9313677           # PROD down 06:31-06:34 UTC
+oc -n 9b301c-prod scale deploy/live-transcription-service --replicas=1
+```
+
+Steps 2–4 had been done on 2026-12-12. Rollback for this release uses `rollback-prod-20261213`
+(`live-transcription-service`'s is the 12-12 release image, as it had no earlier one) and
+migration `20261104183621_1.5.16`.
+
 ## What the release needs in an environment
 
 | Piece | How it gets there | Automated by the merge to `master`? |
