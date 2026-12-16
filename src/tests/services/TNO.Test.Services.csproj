@@ -29,6 +29,7 @@
     <ProjectReference Include="..\..\services\syndication\TNO.Services.Syndication.csproj" />
     <ProjectReference Include="..\..\services\reporting\TNO.Services.Reporting.csproj" />
     <ProjectReference Include="..\..\services\notification\TNO.Services.Notification.csproj" />
+    <ProjectReference Include="..\..\services\live-transcription\TNO.Services.LiveTranscription.csproj" />
   </ItemGroup>
 
 </Project>

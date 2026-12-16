@@ -19,7 +19,7 @@ namespace TNO.Services.LiveTranscription;
 /// LiveTranscriptionManager class, consumes the live audio topic and keeps one transcription session per live event.
 /// Messages are handled one at a time, in order, so a source's segments and its start/stop messages stay ordered.
 /// </summary>
-public class LiveTranscriptionManager : ServiceManager<LiveTranscriptionOptions>
+public class LiveTranscriptionManager : ServiceManager<LiveTranscriptionOptions>, IServiceHealth
 {
     #region Variables
     private readonly ILiveMediaStore _store;
@@ -40,6 +40,15 @@ public class LiveTranscriptionManager : ServiceManager<LiveTranscriptionOptions>
     /// get - Kafka consumer.
     /// </summary>
     protected IKafkaListener<string, LiveAudioRequestModel> Listener { get; }
+
+    /// <summary>
+    /// get - The reason this worker must be replaced, or null while it is healthy.
+    /// A failed service consumes no audio and does not resume on its own, so it is unhealthy straight away.
+    /// The replacement continues live events from their saved state. A service paused or put to sleep on purpose is healthy.
+    /// </summary>
+    public string? HealthFailureReason => this.State.Status == ServiceStatus.Failed
+        ? $"The service is in the '{ServiceStatus.Failed}' state and is not consuming live audio."
+        : null;
     #endregion
 
     #region Constructors
@@ -75,34 +84,43 @@ public class LiveTranscriptionManager : ServiceManager<LiveTranscriptionOptions>
         var delay = this.Options.DefaultDelayMS;
         while (true)
         {
-            if (this.State.Status == ServiceStatus.RequestSleep || this.State.Status == ServiceStatus.RequestPause || this.State.Status == ServiceStatus.RequestFailed)
-            {
-                this.Logger.LogInformation("The service is stopping: '{Status}'", this.State.Status);
-                this.State.Stop();
-                this.Listener.Stop();
-            }
-            else if (this.State.Status == ServiceStatus.Running)
-            {
-                try
-                {
-                    var topics = this.Options.Topics.Split(',', StringSplitOptions.RemoveEmptyEntries);
-                    if (topics.Length != 0)
-                    {
-                        this.Listener.Subscribe(topics);
-                        ConsumeMessages();
-                    }
-                    else this.Listener.Stop();
-
-                    await RunHousekeepingAsync();
-                }
-                catch (Exception ex)
-                {
-                    this.Logger.LogError(ex, "Service had an unexpected failure.");
-                    this.State.RecordFailure();
-                    await this.SendErrorEmailAsync("Service had an Unexpected Failure", ex);
-                }
-            }
+            await RunOnceAsync();
             await Task.Delay(delay);
+        }
+    }
+
+    /// <summary>
+    /// Act on the current state of the service: stop when asked to, and otherwise make sure the Kafka consumer
+    /// is running and do the housekeeping.
+    /// </summary>
+    protected async Task RunOnceAsync()
+    {
+        if (this.State.Status == ServiceStatus.RequestSleep || this.State.Status == ServiceStatus.RequestPause || this.State.Status == ServiceStatus.RequestFailed)
+        {
+            this.Logger.LogInformation("The service is stopping: '{Status}'", this.State.Status);
+            this.State.Stop();
+            this.Listener.Stop();
+        }
+        else if (this.State.Status == ServiceStatus.Running)
+        {
+            try
+            {
+                var topics = this.Options.Topics.Split(',', StringSplitOptions.RemoveEmptyEntries);
+                if (topics.Length != 0)
+                {
+                    this.Listener.Subscribe(topics);
+                    ConsumeMessages();
+                }
+                else this.Listener.Stop();
+
+                await RunHousekeepingAsync();
+            }
+            catch (Exception ex)
+            {
+                this.Logger.LogError(ex, "Service had an unexpected failure.");
+                this.State.RecordFailure();
+                await this.SendErrorEmailAsync("Service had an Unexpected Failure", ex);
+            }
         }
     }
 
@@ -315,18 +333,32 @@ public class LiveTranscriptionManager : ServiceManager<LiveTranscriptionOptions>
 
     /// <summary>
     /// Delete the audio of ended events whose replay period is over.
+    /// Failing to delete is reported and tried again an hour later, but it is not a service failure:
+    /// old audio left in storage must never stop live transcription.
     /// </summary>
     private async Task DeleteExpiredMediaAsync()
     {
         if (!this.Options.DeleteExpiredMedia || DateTime.UtcNow - _lastRetentionOn < TimeSpan.FromHours(1)) return;
         _lastRetentionOn = DateTime.UtcNow;
 
-        var eventIds = (await _store.ListAsync(""))
-            .Select(key => key.Split('/')[0])
-            .Distinct()
-            .Select(id => int.TryParse(id, out var value) ? value : 0)
-            .Where(id => id > 0 && !_sessions.ContainsKey(id) && !_finishing.ContainsKey(id))
-            .ToArray();
+        int[] eventIds;
+        try
+        {
+            eventIds = (await _store.ListAsync(""))
+                .Select(key => key.Split('/')[0])
+                .Distinct()
+                .Select(id => int.TryParse(id, out var value) ? value : 0)
+                .Where(id => id > 0 && !_sessions.ContainsKey(id) && !_finishing.ContainsKey(id))
+                .ToArray();
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Failed to list the audio of live events");
+            await this.SendErrorEmailAsync("Failed to delete expired live audio", ex);
+            return;
+        }
+
+        var failures = new List<Exception>();
         foreach (var eventId in eventIds)
         {
             var liveEvent = await this.Api.GetLiveEventAsync(eventId);
@@ -334,9 +366,20 @@ public class LiveTranscriptionManager : ServiceManager<LiveTranscriptionOptions>
                 || (liveEvent.Status == LiveEventStatus.Ended && (liveEvent.ReplayUntil == null || liveEvent.ReplayUntil < DateTime.UtcNow))
                 || liveEvent.Status == LiveEventStatus.Cancelled;
             if (!expired) continue;
-            await _store.DeletePrefixAsync(LiveMediaKey.EventPrefix(eventId));
-            this.Logger.LogInformation("Deleted the audio of live event {id}", eventId);
+            try
+            {
+                await _store.DeletePrefixAsync(LiveMediaKey.EventPrefix(eventId));
+                this.Logger.LogInformation("Deleted the audio of live event {id}", eventId);
+            }
+            catch (Exception ex)
+            {
+                this.Logger.LogError(ex, "Failed to delete the audio of live event {id}", eventId);
+                failures.Add(ex);
+            }
         }
+        // One email for the whole run, however many events failed.
+        if (failures.Count > 0)
+            await this.SendErrorEmailAsync("Failed to delete expired live audio", failures[0], $"{failures.Count} live event(s) could not be deleted");
     }
     #endregion
 }
