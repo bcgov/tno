@@ -50,7 +50,6 @@ jobs:
             # ["auto-clipper"]="auto-clipper-cicd.yml"
             # ["ches-retry"]="ches-retry-cicd.yml"
             # ["content-analysis"]="content-analysis-service-cicd.yml"
-            # ["contentmigration"]="contentmigration-cicd.yml"
             # ["event-handler"]="event-handler-cicd.yml"
             # ["ffmpeg"]="ffmpeg-cicd.yml"
             # ["filemonitor"]="filemonitor-cicd.yml"

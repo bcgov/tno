@@ -16,7 +16,6 @@ on:
           - ches-retry
           - content
           - content-analysis
-          - contentmigration
           - event-handler
           - ffmpeg
           - filemonitor

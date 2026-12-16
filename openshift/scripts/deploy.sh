@@ -728,10 +728,13 @@ if [[ -n "$name" ]]; then
     exit 1
   fi
 
-  _image_ref=$(oc get "$_type" "$name" -n "9b301c-$env" -o jsonpath='{.spec.template.spec.containers[0].image}')
+  _image_ref=$(oc get "$_type" "$name" -n "9b301c-$env" -o jsonpath='{.spec.template.spec.containers[0].image}') || exit 1
   _image_host=${_image_ref%%/*}
   _image_repo=${_image_ref#*/}
+  _image_repo=${_image_repo%%@*}
   _image_repo=${_image_repo%%:*}
+  _container=$(oc get "$_type" "$name" -n "9b301c-$env" -o jsonpath='{.spec.template.spec.containers[0].name}') || exit 1
+  _target_image=""
 
   echo "Deploying $_type/$name to 9b301c-$env"
   echo "  image: $_image_ref"
@@ -739,17 +742,16 @@ if [[ -n "$name" ]]; then
   if [[ "$_image_host" == "$ACR_HOST" ]]; then
     echo "Tagging image in ACR ($ACR_HOST): $_image_repo:$tag → $_image_repo:$env"
     acr_tag "$_image_repo"
+    # GitHub promotion pins workloads to digests. A restart alone would keep
+    # that old digest, even after the environment tag has moved.
+    _target_image="$ACR_HOST/$_image_repo:$env"
   else
     echo "NOTE: $_image_ref is not hosted in $ACR_HOST; skipping the retag and rolling as-is."
   fi
 
-  # Every workload sets imagePullPolicy: Always, so a rolling restart picks up the moved tag
-  # without touching replica counts - a single service cannot be stranded at 0.
-  if ! oc rollout restart "$_type/$name" -n "9b301c-$env"; then
-    echo "ERROR: could not restart $_type/$name in 9b301c-$env."
-    exit 1
-  fi
-  if ! oc rollout status "$_type/$name" --timeout=10m -n "9b301c-$env"; then
+  # Use the same rollout as CI, including OnDelete StatefulSet handling and
+  # preservation of Recreate deployments and configured replica counts.
+  if ! bash ./release/rollout.sh "9b301c-$env" "$_type" "$name" 1200s "$_target_image" "$_container"; then
     echo "ERROR: $_type/$name did not finish rolling out in 9b301c-$env."
     exit 1
   fi

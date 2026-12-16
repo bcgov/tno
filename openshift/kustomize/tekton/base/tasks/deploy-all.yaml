@@ -34,7 +34,7 @@ spec:
       name: TIMEOUT
       type: string
     - default: '*'
-      description: Whether to deploy a component, or all [*|all|[name]].
+      description: Select detected changes (*), all, or comma-separated component/workload names.
       name: DEPLOY
       type: string
     - default: 'no'
@@ -42,7 +42,7 @@ spec:
       name: WAIT
       type: string
     - default: bcgov-c4awhwfpcremdbga.azurecr.io
-      description: The Azure Container Registry URL (leave empty to skip ACR tagging).
+      description: The Azure Container Registry URL for source and deployed images.
       name: ACR_REGISTRY
       type: string
   steps:
@@ -58,15 +58,15 @@ spec:
             secretKeyRef:
               key: password
               name: pipelines
-      image: bcgov-c4awhwfpcremdbga.azurecr.io/buildah:latest
+      image: image-registry.openshift-image-registry.svc:5000/9b301c-tools/buildah:latest
       name: tag-acr
       script: |
         #!/usr/bin/env bash
         set -e
 
         if [ -z "$(params.ACR_REGISTRY)" ]; then
-          echo "ACR_REGISTRY not set, skipping ACR tagging"
-          exit 0
+          echo "ACR_REGISTRY is required" >&2
+          exit 1
         fi
 
         if test -f $(workspaces.conditions.path)/build.env; then
@@ -78,6 +78,34 @@ spec:
           echo 'Workspace conditions build.env not found'
           exit 1;
         fi
+
+        selection="$(params.DEPLOY)"
+        selection="${selection//,/ }"
+        read -r -a requested_components <<< "$selection"
+        for requested in "${requested_components[@]}"; do
+          case "$requested" in
+            '*'|all|yes|db|db-migration|api|api-services|app|editor|subscriber|charts-api|nginx-editor|nginx-subscriber|content|indexing|indexing-service-cloud|content-analysis|transcription|live-transcription|reporting|notification|scheduler|ffmpeg|event-handler|ches-retry|syndication|filemonitor|image|auto-clipper|folder-collection|content-service|indexing-service|content-analysis-service|transcription-service|live-transcription-service|reporting-service|notification-service|scheduler-service|ffmpeg-service|event-handler-service|ches-retry-service|syndication-service|filemonitor-service|image-service|auto-clipper-service|folder-collection-service) ;;
+            *) echo "Unknown component: $requested" >&2; exit 1 ;;
+          esac
+        done
+        selected() {
+          local id="$1" requested flag
+          flag="BUILD_${id^^}"
+          flag="${flag//-/_}"
+          for requested in "${requested_components[@]}"; do
+            case "$requested" in
+              all|yes) return 0 ;;
+              '*') [[ "${!flag:-false}" != true ]] || return 0 ;;
+              db-migration) requested=db ;;
+              api-services) requested=api ;;
+              editor|subscriber) requested=app ;;
+              indexing-service-cloud) requested=indexing ;;
+              *-service) requested="${requested%-service}" ;;
+            esac
+            [[ "$requested" != "$id" ]] || return 0
+          done
+          return 1
+        }
 
         printf '%s' "$IMAGE_REGISTRY_PASS" | buildah login -u "$IMAGE_REGISTRY_USER" --password-stdin "$(params.ACR_REGISTRY)"
 
@@ -103,7 +131,7 @@ spec:
         declare -A COMPONENT20=([id]="nginx-editor" [name]="nginx-editor" [build]="yes" [env]="dev test prod")
         declare -A COMPONENT21=([id]="nginx-subscriber" [name]="nginx-subscriber" [build]="yes" [env]="dev test prod")
 
-        declare -A COMPONENT22=([id]="contentmigration" [name]="contentmigration-service" [build]="yes" [env]="dev test prod")
+        declare -A COMPONENT22=([id]="live-transcription" [name]="live-transcription-service" [build]="yes" [env]="dev test prod")
         declare -n component;
 
         for component in ${!COMPONENT@}; do
@@ -113,7 +141,7 @@ spec:
 
           IFS=' ' read -r -a env_array <<< "${component[env]}"
 
-          if [ "${!COMPONENT}" = true ] || [ "$(params.DEPLOY)" = "all" ] || [ "$(params.DEPLOY)" = "${component[id]}" ]; then
+          if selected "${component[id]}"; then
             for env in "${env_array[@]}"; do
               if [[ "$env" =~ "$(params.ENV)" ]] && [[ "${component[build]}" = "yes" ]]; then
                 echo "Tagging $(params.ACR_REGISTRY)/${component[name]}:$(params.IMAGE_TAG) → :$(params.ENV)"
@@ -142,11 +170,32 @@ spec:
         while IFS= read -r setting; do
           [[ "$setting" =~ ^BUILD_[A-Z_]+=true$ ]] && export "$setting"
         done < "$(workspaces.conditions.path)/build.env"
+        selection="$(params.DEPLOY)"
+        selection="${selection//,/ }"
+        read -r -a requested_components <<< "$selection"
+        for requested in "${requested_components[@]}"; do
+          case "$requested" in
+            '*'|all|yes|db|db-migration|api|api-services|app|editor|subscriber|charts-api|nginx-editor|nginx-subscriber|content|indexing|indexing-service-cloud|content-analysis|transcription|live-transcription|reporting|notification|scheduler|ffmpeg|event-handler|ches-retry|syndication|filemonitor|image|auto-clipper|folder-collection|content-service|indexing-service|content-analysis-service|transcription-service|live-transcription-service|reporting-service|notification-service|scheduler-service|ffmpeg-service|event-handler-service|ches-retry-service|syndication-service|filemonitor-service|image-service|auto-clipper-service|folder-collection-service) ;;
+            *) echo "Unknown component: $requested" >&2; exit 1 ;;
+          esac
+        done
         selected() {
-          local id="$1" flag
+          local id="$1" requested flag
           flag="BUILD_${id^^}"
           flag="${flag//-/_}"
-          [[ "${!flag:-false}" == true || "$(params.DEPLOY)" == all || "$(params.DEPLOY)" == "$id" ]]
+          for requested in "${requested_components[@]}"; do
+            case "$requested" in
+              all|yes) return 0 ;;
+              '*') [[ "${!flag:-false}" != true ]] || return 0 ;;
+              db-migration) requested=db ;;
+              api-services) requested=api ;;
+              editor|subscriber) requested=app ;;
+              indexing-service-cloud) requested=indexing ;;
+              *-service) requested="${requested%-service}" ;;
+            esac
+            [[ "$requested" != "$id" ]] || return 0
+          done
+          return 1
         }
         namespace="$(params.PROJECT_SHORTNAME)-$(params.ENV)"
         rollout="$(workspaces.source.path)/$(params.CONTEXT)/openshift/scripts/release/rollout.sh"
@@ -156,7 +205,7 @@ spec:
           bash "$rollout" "$namespace" deployment api-services "$(params.TIMEOUT)" "$(params.ACR_REGISTRY)/api:$(params.ENV)"
         fi
         pids=()
-        for id in charts-api content indexing content-analysis transcription reporting notification scheduler ffmpeg event-handler ches-retry syndication filemonitor image auto-clipper folder-collection contentmigration app nginx-editor nginx-subscriber; do
+        for id in charts-api content indexing content-analysis transcription live-transcription reporting notification scheduler ffmpeg event-handler ches-retry syndication filemonitor image auto-clipper folder-collection app nginx-editor nginx-subscriber; do
           selected "$id" || continue
           image="$id-service"
           names=("$id-service")
