@@ -230,6 +230,9 @@ What was built differs from the phases above in these ways:
   `live_event.content_id`.
 - **Restarts.** Every minute the service asks the API for live events and opens a session for any it
   has not seen, so silence still stops an event after the service restarts.
+- **Failures.** After `Service:MaxFailureLimit` sequential failures the service stops consuming and
+  `/health` returns 503, so OpenShift replaces the pod. Failing to delete expired audio is logged,
+  emailed and retried an hour later; it never counts as a service failure.
 - **Hub.** `MessageHub` no longer allows anonymous connections; `live-event-*` rooms require a
   subscriber, editor or administrator role.
 - **Local development** (see `src/tools/live-ingest/README.md`): the `live-ingest-simulator`

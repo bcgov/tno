@@ -11,6 +11,8 @@ namespace TNO.Core.Storage.Live;
 /// </summary>
 public class S3LiveMediaStore : ILiveMediaStore, IDisposable
 {
+    private const int MaxConcurrentDeletes = 8;
+
     private readonly AmazonS3Client _client;
     private readonly string _bucket;
     private readonly string _prefix;
@@ -70,17 +72,15 @@ public class S3LiveMediaStore : ILiveMediaStore, IDisposable
         return keys;
     }
 
+    /// <summary>
+    /// Delete every object under the prefix, one request per object. The multi-object delete (DeleteObjects) must carry a
+    /// Content-MD5 header on our S3-compatible object store, which AWSSDK v4 no longer sends, so every call was rejected.
+    /// </summary>
     public async Task DeletePrefixAsync(string prefix, CancellationToken cancellationToken = default)
     {
-        var keys = (await ListAsync(prefix, cancellationToken)).ToArray();
-        foreach (var batch in keys.Chunk(1000))
-        {
-            await _client.DeleteObjectsAsync(new DeleteObjectsRequest
-            {
-                BucketName = _bucket,
-                Objects = batch.Select(k => new KeyVersion { Key = FullKey(k) }).ToList(),
-            }, cancellationToken);
-        }
+        var keys = await ListAsync(prefix, cancellationToken);
+        var options = new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentDeletes, CancellationToken = cancellationToken };
+        await Parallel.ForEachAsync(keys, options, async (key, token) => await _client.DeleteObjectAsync(_bucket, FullKey(key), token));
     }
 
     public void Dispose()
