@@ -117,7 +117,8 @@ if 'pull' in args: print('mock-image-id')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn('secret-canary', result.stdout + result.stderr)
         self.assertNotIn('secret-canary', self.log.read_text())
-        self.assertTrue(any('push' in c and c[-1].startswith('bcgov-c4awhwfpcremdbga.azurecr.io/') for c in self.calls()))
+        pushed_images = [c[-1] for c in self.calls() if 'push' in c]
+        self.assertEqual(pushed_images, ['bcgov-c4awhwfpcremdbga.azurecr.io/db-migration:latest'])
 
     def test_explicit_list_tags_and_rolls_only_selected_api(self):
         params = {'DEPLOY': 'api,api-services', 'ENV': 'prod', 'IMAGE_TAG': 'test', 'CONTEXT': 'repo'}
