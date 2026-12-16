@@ -47,9 +47,14 @@ A `master` release that passes in TEST continues to PROD after an approval:
    - runs the tested migration in PROD, then tags the tested digests `:prod`;
    - rolls out the API StatefulSet, the API Deployment, the services, then the frontends.
 
-   A workload TEST runs but PROD does not have (`contentmigration-service`) is skipped
+   A workload TEST runs but PROD does not have is skipped
    with a warning and listed in the summary; promotion never creates a workload. New
    objects, Kafka topics and env changes are done in PROD by hand before approving.
+
+Promotion retries transient OpenShift connection failures for reads, logs and
+deletion of the previous migration pod, with bounded attempts and request timeouts.
+It does not replay migration creation. The contentmigration service is excluded
+from GitHub and Tekton build/deploy selection and manual rollback options.
 
 The `prod` environment needs its own `OPENSHIFT_TOKEN` secret: the token of the
 `pipeline` service account in `9b301c-prod` (`edit` there), from its
@@ -155,7 +160,6 @@ These source paths build a new image and deploy the matching workload.
 | `src/services/filemonitor/**` | Build/deploy `filemonitor-service` |
 | `src/services/image/**` | Build/deploy `image-service` |
 | `src/services/auto-clipper/**` | Build/deploy `auto-clipper-service` |
-| `src/services/contentmigration/**` | Build/deploy `contentmigration-service` |
 | `src/services/folder-collection/**` | Build/deploy `folder-collection-service` |
 
 ## Shared .NET Rules

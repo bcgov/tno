@@ -244,10 +244,10 @@ spec:
         )
 
         declare -A COMPONENT23=(
-          [id]="contentmigration"
-          [image]="contentmigration-service"
+          [id]="live-transcription"
+          [image]="live-transcription-service"
           [context]=""
-          [dockerfile]="/src/services/contentmigration/Dockerfile"
+          [dockerfile]="/src/services/live-transcription/Dockerfile"
         )
 
         declare -n component;

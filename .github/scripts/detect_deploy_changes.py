@@ -71,12 +71,6 @@ BUILD_TARGETS = [
         "context": ".",
     },
     {
-        "name": "contentmigration-service",
-        "image": "contentmigration-service",
-        "dockerfile": "src/services/contentmigration/Dockerfile",
-        "context": ".",
-    },
-    {
         "name": "folder-collection-service",
         "image": "folder-collection-service",
         "dockerfile": "src/services/folder-collection/Dockerfile",
@@ -101,7 +95,6 @@ SERVICE_TARGETS = [
     {"name": "filemonitor-service", "deployment": "filemonitor-service"},
     {"name": "image-service", "deployment": "image-service"},
     {"name": "auto-clipper-service", "deployment": "auto-clipper-service"},
-    {"name": "contentmigration-service", "deployment": "contentmigration-service"},
     {"name": "folder-collection-service", "deployment": "folder-collection-service"},
 ]
 
@@ -134,7 +127,6 @@ DOTNET_SERVICE_NAMES = [
     "filemonitor-service",
     "image-service",
     "auto-clipper-service",
-    "contentmigration-service",
     "folder-collection-service",
 ]
 
@@ -154,7 +146,6 @@ SERVICE_PATHS = {
     "src/services/filemonitor/": "filemonitor-service",
     "src/services/image/": "image-service",
     "src/services/auto-clipper/": "auto-clipper-service",
-    "src/services/contentmigration/": "contentmigration-service",
     "src/services/folder-collection/": "folder-collection-service",
 }
 
@@ -174,8 +165,6 @@ KUSTOMIZE_SERVICE_PATHS = {
     "openshift/kustomize/services/filemonitor/": "filemonitor-service",
     "openshift/kustomize/services/image/": "image-service",
     "openshift/kustomize/services/auto-clipper/": "auto-clipper-service",
-    "openshift/kustomize/services/contentmigration-current/": "contentmigration-service",
-    "openshift/kustomize/services/contentmigration-historic/": "contentmigration-service",
     "openshift/kustomize/services/folder-collection/": "folder-collection-service",
 }
 

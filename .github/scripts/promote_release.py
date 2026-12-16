@@ -13,7 +13,25 @@ PROD = "9b301c-prod"
 
 
 def run(*args, **kwargs):
-    return subprocess.run(args, check=True, text=True, capture_output=True, **kwargs).stdout.strip()
+    # Reads and deleting an old, fixed-name pod are safe to repeat after a lost
+    # response. Never replay create: the migration may already have started.
+    retryable = args[:2] in {("oc", "get"), ("oc", "logs")} or args[:3] == ("oc", "delete", "pod/db-migration")
+    if retryable:
+        args = (*args, "--request-timeout=30s")
+    for attempt in range(5):
+        try:
+            return subprocess.run(args, check=True, text=True, capture_output=True, **kwargs).stdout.strip()
+        except subprocess.CalledProcessError as error:
+            message = (error.stderr or "").lower()
+            permanent = any(text in message for text in ("forbidden", "unauthorized", "notfound", "x509:"))
+            transient = any(text in message for text in (
+                "connection refused", "connection reset by peer", "i/o timeout",
+                "tls handshake timeout", "context deadline exceeded", "client.timeout", "unexpected eof",
+            ))
+            if not retryable or permanent or not transient or attempt == 4:
+                raise
+            print(f"OpenShift {args[1]} lost connectivity; retry {attempt + 1}/4 in 5s", flush=True)
+            time.sleep(5)
 
 
 def get(namespace, resource, *args):
@@ -131,7 +149,7 @@ def migration_pod(image, api):
 
 
 def migrate(pod):
-    run("oc", "delete", "pod/db-migration", "-n", PROD, "--ignore-not-found=true", "--wait=true")
+    run("oc", "delete", "pod/db-migration", "-n", PROD, "--ignore-not-found=true", "--wait=true", "--timeout=30s")
     run("oc", "create", "-f", "-", input=json.dumps(pod))
     deadline = time.monotonic() + 600
     while time.monotonic() < deadline:
@@ -160,7 +178,7 @@ def promote(manifest):
             raise ValueError("Unexpected registry")
         digest_image(entry["image"], repo)
         resource = f"{entry['kind']}/{entry['name']}"
-        # TEST runs workloads PROD does not (contentmigration-service). Promoting never creates a
+        # TEST can run workloads PROD does not. Promoting never creates a
         # workload: one missing from PROD is reported and skipped, the rest of the release goes ahead.
         if not exists(PROD, resource):
             print(f"::warning::{resource} does not exist in {PROD}; skipped", flush=True)

@@ -15,6 +15,13 @@ metadata:
     version: 1.0.0
 spec:
   params:
+    - name: IMAGE_REGISTRY
+      type: string
+      default: bcgov-c4awhwfpcremdbga.azurecr.io
+    - name: SERVER
+      type: string
+      default: ''
+      description: Optional assertion of the database secret configured on the target API.
     - default: db-migration
       description: The name of the database migration image.
       name: IMAGE
@@ -28,7 +35,7 @@ spec:
       name: IMAGE_TAG
       type: string
     - default: '*'
-      description: Whether to force build the component [*|yes|all|db].
+      description: Select migration via *, all, yes, db, db-migration, or a comma-separated list.
       name: DEPLOY
       type: string
     - default: dev
@@ -45,90 +52,141 @@ spec:
       script: |
         #!/usr/bin/env bash
         set -euo pipefail
-
-        # Place config into environment variables.
-        if test -f $(workspaces.conditions.path)/build.env; then
-          while IFS= read -r setting; do
-            [[ "$setting" =~ ^BUILD_[A-Z_]+=true$ ]] && export "$setting"
-          done < $(workspaces.conditions.path)/build.env
-          true
-        else
-          echo 'Workspace conditions build.env not found'
-          exit 1;
+        if [[ ! -f "$(workspaces.conditions.path)/build.env" ]]; then
+          echo 'Workspace conditions build.env not found' >&2
+          exit 1
         fi
-
-        # Check if this image needs to run.
-        if [ "${BUILD_DB:-false}" = "true" ] || [ "$(params.DEPLOY)" = "yes" ] || [ "$(params.DEPLOY)" = "all" ] || [ "$(params.DEPLOY)" = "db" ]; then
-          case "$(params.DEPLOY_TO)" in
-            dev) DB_SECRET=montford ;;
-            test) DB_SECRET=mooncrest ;;
-            *) echo 'Manual migration supports dev and test only' >&2; exit 1 ;;
+        while IFS= read -r setting; do
+          [[ "$setting" =~ ^BUILD_[A-Z_]+=true$ ]] && export "$setting"
+        done < "$(workspaces.conditions.path)/build.env"
+        selection="$(params.DEPLOY)"
+        selection="${selection//,/ }"
+        read -r -a requested_components <<< "$selection"
+        for requested in "${requested_components[@]}"; do
+          case "$requested" in
+            '*'|all|yes|db|db-migration|api|api-services|app|editor|subscriber|charts-api|nginx-editor|nginx-subscriber|content|indexing|indexing-service-cloud|content-analysis|transcription|live-transcription|reporting|notification|scheduler|ffmpeg|event-handler|ches-retry|syndication|filemonitor|image|auto-clipper|folder-collection|content-service|indexing-service|content-analysis-service|transcription-service|live-transcription-service|reporting-service|notification-service|scheduler-service|ffmpeg-service|event-handler-service|ches-retry-service|syndication-service|filemonitor-service|image-service|auto-clipper-service|folder-collection-service) ;;
+            *) echo "Unknown component: $requested" >&2; exit 1 ;;
           esac
-          echo "Fetching connection information"
+        done
+        selected() {
+          local id="$1" requested flag
+          flag="BUILD_${id^^}"
+          flag="${flag//-/_}"
+          for requested in "${requested_components[@]}"; do
+            case "$requested" in
+              all|yes) return 0 ;;
+              '*') [[ "${!flag:-false}" != true ]] || return 0 ;;
+              db-migration) requested=db ;;
+              api-services) requested=api ;;
+              editor|subscriber) requested=app ;;
+              indexing-service-cloud) requested=indexing ;;
+              *-service) requested="${requested%-service}" ;;
+            esac
+            [[ "$requested" != "$id" ]] || return 0
+          done
+          return 1
+        }
 
-          PROJECT=$(params.PROJECT_SHORTNAME)-$(params.DEPLOY_TO)
-          IMAGE=bcgov-c4awhwfpcremdbga.azurecr.io/$(params.IMAGE):$(params.IMAGE_TAG)
-
-          echo "Running database migration in $PROJECT"
-          oc run $(params.IMAGE) \
-            -n $PROJECT \
-            --image=$IMAGE \
-            --image-pull-policy=Always \
-            --attach \
-            --rm \
-            --labels='role=migration,part-of=tno,component=database' \
-            --restart=Never \
-            --override-type='merge' \
-            --overrides='{
-              "apiVersion":"v1",
-              "spec":{
-                "imagePullSecrets":[{"name":"acr-secret"}],
-                "containers":[
-                  {
-                    "name":"$(params.IMAGE)",
-                    "image":"bcgov-c4awhwfpcremdbga.azurecr.io/$(params.IMAGE):$(params.IMAGE_TAG)",
-                    "env":[
-                      {
-                        "name":"ConnectionStrings__TNO",
-                        "valueFrom":{
-                          "configMapKeyRef":{
-                            "name":"api",
-                            "key":"CONNECTION_STRING"
-                          }
-                        }
-                      },
-                      {
-                        "name":"DB_POSTGRES_USERNAME",
-                        "valueFrom":{
-                          "secretKeyRef":{
-                            "name":"'"$DB_SECRET"'",
-                            "key":"USERNAME"
-                          }
-                        }
-                      },
-                      {
-                        "name":"DB_POSTGRES_PASSWORD",
-                        "valueFrom":{
-                          "secretKeyRef":{
-                            "name":"'"$DB_SECRET"'",
-                            "key":"PASSWORD"
-                          }
-                        }
-                      }
-                    ],
-                    "resources":{
-                      "requests":{
-                        "memory":"1Gi",
-                        "cpu":"500m"
-                      }
-                    }
-                  }
-                ]
-              }
-            }'
-        else
-          echo 'Do not run $(params.IMAGE)'
+        if ! selected db; then
+          echo 'Database migration not selected'
+          exit 0
         fi
+        case "$(params.DEPLOY_TO)" in
+          dev|test|prod) ;;
+          *) echo 'Migration supports dev, test and prod only' >&2; exit 1 ;;
+        esac
+        namespace="$(params.PROJECT_SHORTNAME)-$(params.DEPLOY_TO)"
+        image="$(params.IMAGE_REGISTRY)/$(params.IMAGE):$(params.IMAGE_TAG)"
+        # Read references, never credential values. The API is the source of truth for
+        # each environment's database, including PROD's moonstep secret.
+        api_ref() {
+          oc get statefulset/api -n "$namespace" --request-timeout=30s \
+            -o "jsonpath={.spec.template.spec.containers[0].env[?(@.name==\"$1\")].valueFrom.$2.$3}"
+        }
+        cs_config=$(api_ref ConnectionStrings__TNO configMapKeyRef name)
+        cs_key=$(api_ref ConnectionStrings__TNO configMapKeyRef key)
+        user_secret=$(api_ref DB_POSTGRES_USERNAME secretKeyRef name)
+        user_key=$(api_ref DB_POSTGRES_USERNAME secretKeyRef key)
+        pass_secret=$(api_ref DB_POSTGRES_PASSWORD secretKeyRef name)
+        pass_key=$(api_ref DB_POSTGRES_PASSWORD secretKeyRef key)
+        for reference in "$cs_config" "$cs_key" "$user_secret" "$user_key" "$pass_secret" "$pass_key"; do
+          [[ "$reference" =~ ^[a-zA-Z0-9_.-]+$ ]] || { echo 'Missing or invalid database reference on target API' >&2; exit 1; }
+        done
+        server="$(params.SERVER)"
+        if [[ -n "$server" && ( "$server" != "$user_secret" || "$server" != "$pass_secret" ) ]]; then
+          echo "SERVER=$server does not match the target API database secret; leave SERVER empty to discover it" >&2
+          exit 1
+        fi
+        echo "Running $image in $namespace using database secret $user_secret"
+        # A unique Job avoids collisions with prior runs. No retries of database work:
+        # failure evidence is retained for a day rather than removed by oc run --rm.
+        job=$(oc create -n "$namespace" --request-timeout=30s -f - -o jsonpath='{.metadata.name}' <<YAML
+        apiVersion: batch/v1
+        kind: Job
+        metadata:
+          generateName: db-migration-
+          labels:
+            component: database
+            role: migration
+            part-of: tno
+        spec:
+          backoffLimit: 0
+          activeDeadlineSeconds: 1800
+          ttlSecondsAfterFinished: 86400
+          template:
+            spec:
+              restartPolicy: Never
+              imagePullSecrets:
+                - name: acr-secret
+              containers:
+                - name: db-migration
+                  image: $image
+                  imagePullPolicy: Always
+                  env:
+                    - name: ConnectionStrings__TNO
+                      valueFrom:
+                        configMapKeyRef:
+                          name: $cs_config
+                          key: $cs_key
+                    - name: DB_POSTGRES_USERNAME
+                      valueFrom:
+                        secretKeyRef:
+                          name: $user_secret
+                          key: $user_key
+                    - name: DB_POSTGRES_PASSWORD
+                      valueFrom:
+                        secretKeyRef:
+                          name: $pass_secret
+                          key: $pass_key
+                  resources:
+                    requests:
+                      memory: 2Gi
+                      cpu: 500m
+                    limits:
+                      memory: 4Gi
+                      cpu: '1'
+        YAML
+        )
+        echo "Created job/$job; waiting for migration completion (up to 30 minutes)"
+        deadline=$((SECONDS + 1860))
+        while (( SECONDS < deadline )); do
+          status=$(oc get "job/$job" -n "$namespace" --request-timeout=30s \
+            -o 'jsonpath={.status.succeeded}{"|"}{.status.failed}{"|"}{.status.conditions[?(@.type=="Failed")].status}')
+          IFS='|' read -r succeeded failed failed_condition <<< "$status"
+          if [[ "$succeeded" == 1 ]]; then
+            oc logs "job/$job" -n "$namespace" --request-timeout=30s
+            echo "Migration job/$job succeeded"
+            exit 0
+          fi
+          if [[ "${failed:-0}" != 0 || "$failed_condition" == True ]]; then
+            oc logs "job/$job" -n "$namespace" --request-timeout=30s || true
+            echo "Migration job/$job failed; downstream deployment is blocked" >&2
+            exit 1
+          fi
+          sleep 5
+        done
+        echo "Migration job/$job timed out; inspect its pods and logs before retrying" >&2
+        exit 1
   workspaces:
     - mountPath: /data
       name: conditions

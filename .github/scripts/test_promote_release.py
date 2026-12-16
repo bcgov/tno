@@ -31,6 +31,32 @@ def pod(image=IMAGE, ready=True):
 
 
 class PromotionTests(unittest.TestCase):
+    def test_safe_oc_commands_retry_transient_connection_failures(self):
+        error = release.subprocess.CalledProcessError(1, 'oc', stderr='connect: connection refused')
+        for args in [('oc', 'get', 'pods'), ('oc', 'logs', 'pod/db-migration'),
+                     ('oc', 'delete', 'pod/db-migration', '--ignore-not-found=true')]:
+            with self.subTest(args=args), patch.object(release.time, 'sleep'), \
+                    patch.object(release.subprocess, 'run', side_effect=[error,
+                        release.subprocess.CompletedProcess(args, 0, stdout='done')]) as command:
+                self.assertEqual(release.run(*args), 'done')
+                self.assertEqual(command.call_count, 2)
+                self.assertIn('--request-timeout=30s', command.call_args.args[0])
+
+    def test_retries_are_bounded_and_do_not_repeat_migration_creation(self):
+        for args, message, attempts in [
+                (('oc', 'get', 'pods'), 'connection refused', 5),
+                (('oc', 'get', 'pods'), 'Forbidden', 1),
+                (('oc', 'get', 'pods'), 'Unauthorized; connection refused', 1),
+                (('oc', 'get', 'pods'), 'NotFound', 1),
+                (('oc', 'create', '-f', '-'), 'connection refused', 1),
+                (('docker', 'buildx', 'imagetools', 'create'), 'connection refused', 1)]:
+            error = release.subprocess.CalledProcessError(1, args, stderr=message)
+            with self.subTest(args=args, message=message), patch.object(release.time, 'sleep'), \
+                    patch.object(release.subprocess, 'run', side_effect=error) as command:
+                with self.assertRaises(release.subprocess.CalledProcessError):
+                    release.run(*args)
+                self.assertEqual(command.call_count, attempts)
+
     def setUp(self):
         # Every PROD workload exists unless a test says otherwise.
         exists = patch.object(release, 'exists', return_value=True)

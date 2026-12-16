@@ -143,7 +143,6 @@ spec:
           echo 'BUILD_REPORTING=true' >> build.env
         fi
 
-        build_service 'contentmigration'
         build_service 'capture'
         build_service 'ches-retry'
         build_service 'clip'
@@ -161,6 +160,7 @@ spec:
         build_service 'scheduler'
         build_service 'syndication'
         build_service 'transcription'
+        build_service 'live-transcription'
         build_service 'auto-clipper'
 
         echo "Build the following component."

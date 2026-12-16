@@ -4,6 +4,21 @@ from detect_deploy_changes import detect_deploy_changes
 
 
 class DetectDeployChangesTests(unittest.TestCase):
+    def test_retired_contentmigration_is_never_selected(self):
+        paths = ['src/services/contentmigration/Program.cs',
+                 'openshift/kustomize/services/contentmigration-current/base/deploy.yaml',
+                 'openshift/kustomize/services/contentmigration-historic/base/deploy.yaml']
+        for scope, changed in [('all', []), ('changed', ['src/libs/entities/Content.cs']),
+                               ('changed', paths)]:
+            with self.subTest(scope=scope, changed=changed):
+                result = detect_deploy_changes(changed, scope)
+                for matrix in ['build_matrix', 'service_matrix']:
+                    self.assertNotIn('contentmigration-service',
+                                     [item['name'] for item in result[matrix]['include']])
+                if changed == paths:
+                    self.assertFalse(result['has_builds'])
+                    self.assertFalse(result['deploy_services'])
+
     def test_api_and_charts_changes_deploy_independently(self):
         for path, expected in (("src/api/Program.cs", "api"), ("src/charts-api/src/server.ts", "charts-api")):
             with self.subTest(path=path):
@@ -20,8 +35,8 @@ class DetectDeployChangesTests(unittest.TestCase):
         self.assertTrue(result["deploy_services"])
         self.assertTrue(result["deploy_frontend"])
         self.assertTrue(result["run_db_migration"])
-        self.assertEqual(len(result["build_matrix"]["include"]), 20)
-        self.assertEqual(len(result["service_matrix"]["include"]), 18)
+        self.assertEqual(len(result["build_matrix"]["include"]), 19)
+        self.assertEqual(len(result["service_matrix"]["include"]), 17)
         self.assertEqual(len(result["frontend_matrix"]["include"]), 2)
 
     def test_app_change_builds_app_and_deploys_both_frontends(self):

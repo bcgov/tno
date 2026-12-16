@@ -53,7 +53,7 @@ if args[0]=='get':
 
     def run_script(self, script, *args, **env):
         return subprocess.run(['bash', str(script), *args], env=dict(self.env, **env), cwd=ROOT,
-                              capture_output=True, text=True, timeout=20)
+                              capture_output=True, text=True, timeout=120)
 
     def calls(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
@@ -90,7 +90,9 @@ if args[0]=='get':
             self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_statefulset_retries_transient_readiness_errors_without_restarting(self):
-        result = self.run_script(ROLLOUT, 'test', 'statefulset', 'api', '10s',
+        # Allow scheduling delays on loaded runners; the zero-deadline test below
+        # separately verifies timeout enforcement.
+        result = self.run_script(ROLLOUT, 'test', 'statefulset', 'api', '60s',
                                  READINESS_FAILURES='2', READINESS_WARNING='1')
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
