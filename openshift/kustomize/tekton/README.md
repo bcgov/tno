@@ -85,7 +85,7 @@ to validate cluster capacity, image pulls, migrations, and application readiness
 `deploy-all-wwb1n3` failed because its migration task rejected `prod`.
 The corrected pipelines explicitly pass `IMAGE_REGISTRY` to every relevant task;
 application images come from `bcgov-c4awhwfpcremdbga.azurecr.io`. The Buildah tool
-image can still come from the tools namespace's internal image stream.
+image also comes from ACR (`bcgov-c4awhwfpcremdbga.azurecr.io/buildah:latest`).
 
 For **database-migration**, start a new run with:
 

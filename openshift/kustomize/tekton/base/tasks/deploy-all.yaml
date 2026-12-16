@@ -58,7 +58,7 @@ spec:
             secretKeyRef:
               key: password
               name: pipelines
-      image: image-registry.openshift-image-registry.svc:5000/9b301c-tools/buildah:latest
+      image: bcgov-c4awhwfpcremdbga.azurecr.io/buildah:latest
       name: tag-acr
       script: |
         #!/usr/bin/env bash

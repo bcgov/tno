@@ -56,9 +56,6 @@ deletion of the previous migration pod, with bounded attempts and request timeou
 It does not replay migration creation. The contentmigration service is excluded
 from GitHub and Tekton build/deploy selection and manual rollback options.
 
-For the failed December 16 promotion, see the [manual recovery commands and exact
-tested image inventory](../docs/PROD-RECOVERY-2026-12-16.md).
-
 The `prod` environment needs its own `OPENSHIFT_TOKEN` secret: the token of the
 `pipeline` service account in `9b301c-prod` (`edit` there), from its
 `pipeline-token-*` secret:
