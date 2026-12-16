@@ -6,6 +6,10 @@ metadata:
     description: Run the database migration.
 spec:
   params:
+    - name: IMAGE_REGISTRY
+      type: string
+      default: bcgov-c4awhwfpcremdbga.azurecr.io
+      description: Registry containing application and migration images.
     - default: dev
       description: The git revision reference to build.
       name: GIT_REF
@@ -23,15 +27,15 @@ spec:
       name: PROJECT_SHORTNAME
       type: string
     - default: dev
-      description: Identify the environment to deploy the solution to [dev,test,prod,tools].
+      description: Identify the environment to deploy the solution to [dev,test,prod].
       name: DEPLOY_TO
       type: string
-    - default: 'yes'
-      description: Whether to force build the migration [yes|no].
+    - default: 'no'
+      description: Build a new migration image (yes) or use the existing IMAGE_TAG (no).
       name: FORCE_BUILD
       type: string
-    - default: montford
-      description: Database server name [montford, montford2, mooncrest, moonstep]
+    - default: ''
+      description: Optional database secret assertion; must match the target API. Empty discovers it automatically.
       name: SERVER
       type: string
   tasks:
@@ -62,6 +66,10 @@ spec:
       params:
         - name: COMPONENT
           value: db
+        - name: IMAGE_REGISTRY
+          value: $(params.IMAGE_REGISTRY)
+        - name: DOCKERFILE
+          value: $(params.CONTEXT)/src/libs/Dockerfile
         - name: CONTEXT
           value: $(params.CONTEXT)/src/libs
         - name: IMAGE
@@ -84,16 +92,16 @@ spec:
           workspace: build
     - name: db-migration
       params:
-        - name: DB_SECRET_NAME
-          value: crunchy-pguser-admin
-        - name: API_NAME
-          value: api
+        - name: IMAGE_REGISTRY
+          value: $(params.IMAGE_REGISTRY)
+        - name: PROJECT_SHORTNAME
+          value: $(params.PROJECT_SHORTNAME)
         - name: IMAGE
           value: db-migration
         - name: IMAGE_TAG
           value: $(params.IMAGE_TAG)
         - name: DEPLOY
-          value: $(params.FORCE_BUILD)
+          value: 'yes'
         - name: DEPLOY_TO
           value: $(params.DEPLOY_TO)
         - name: SERVER

@@ -22,6 +22,15 @@ with open(os.environ['CALLS'], 'a') as log:
 if command == 'curl':
     print('200', end='')
 elif command == 'oc':
+    if os.environ.get('WORKLOAD_IMAGE'):
+        if '.spec.template.spec.containers[0].image' in text and 'nginx' not in args:
+            print(os.environ['WORKLOAD_IMAGE']); sys.exit(0)
+        if '.spec.template.spec.containers[0].name' in text:
+            print('application'); sys.exit(0)
+        if '.spec.strategy.type' in text:
+            print('Recreate'); sys.exit(0)
+        if 'go-template=' in text:
+            print('component=content,'); sys.exit(0)
     if args[0] == 'scale' and os.environ.get('SCALE_FAIL') and os.environ['SCALE_FAIL'] in args:
         sys.exit(1)
     if args[:2] == ['rollout', 'status'] and os.environ.get('ROLLOUT_FAIL'):
@@ -97,6 +106,16 @@ class MigrationCommands(unittest.TestCase):
 
     def manifest(self):
         return (self.root / 'job.yaml').read_text()
+
+    def test_single_workload_replaces_digest_pin_and_preserves_recreate(self):
+        self.run_do('deploy', '-e', 'prod', '-n', 'content-service', '-t', 'recovery',
+                    WORKLOAD_IMAGE='example.azurecr.io/content-service@sha256:' + 'a' * 64)
+        calls = self.calls()
+        self.assertIn('docker://example.azurecr.io/content-service:recovery', calls)
+        self.assertNotIn('content-service@sha256:recovery', calls)
+        self.assertIn('set image deployment/content-service application=example.azurecr.io/content-service:prod', calls)
+        self.assertIn('rollout status deployment/content-service', calls)
+        self.assertNotIn('oc patch deployment/content-service', calls)
 
     def test_image_commands(self):
         for target in ('build', 'push', 'pull'):

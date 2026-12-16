@@ -14,6 +14,10 @@ metadata:
     version: 1.0.0
 spec:
   params:
+    - name: IMAGE_REGISTRY
+      type: string
+      default: bcgov-c4awhwfpcremdbga.azurecr.io
+      description: Registry containing application and migration images.
     - default: dev
       description: The git revision reference to build.
       name: GIT_SOURCE
@@ -27,7 +31,7 @@ spec:
       name: CONTEXT
       type: string
     - default: '*'
-      description: Identify the components to build and deploy [*|all|[name]].
+      description: 'Components to deploy: * for detected changes, all, or comma-separated names (api,api-services,db-migration).'
       name: COMPONENT
       type: string
     - default: latest
@@ -39,7 +43,7 @@ spec:
       name: PROJECT_SHORTNAME
       type: string
     - default: dev
-      description: Identify the environment to deploy the solution to [dev,test,prod,tools].
+      description: Identify the environment to deploy the solution to [dev,test,prod].
       name: DEPLOY_TO
       type: string
     - default: https://tno-dev.apps.silver.devops.gov.bc.ca
@@ -79,6 +83,8 @@ spec:
           value: $(params.IMAGE_TAG)
         - name: DEPLOY
           value: $(params.COMPONENT)
+        - name: IMAGE_REGISTRY
+          value: $(params.IMAGE_REGISTRY)
         - name: DEPLOY_TO
           value: $(params.DEPLOY_TO)
       workspaces:
@@ -86,6 +92,8 @@ spec:
           workspace: conditions
     - name: deploy-all
       params:
+        - name: ACR_REGISTRY
+          value: $(params.IMAGE_REGISTRY)
         - name: CONTEXT
           value: $(params.CONTEXT)
         - name: PROJECT_SHORTNAME

@@ -74,14 +74,17 @@ spec:
       name: build
       script: |
         #!/usr/bin/env bash
-        set -xe
+        set -euo pipefail
 
         # export TMPDIR="$(workspaces.source.path)/tmp/buildah"
         # mkdir -p "${TMPDIR}"
 
         # Place config into environment variables.
         if test -f $(workspaces.conditions.path)/build.env; then
-          export $(grep -v '^#' $(workspaces.conditions.path)/build.env | xargs)
+          while IFS= read -r setting; do
+            [[ "$setting" =~ ^BUILD_[A-Z_]+=true$ ]] && export "$setting"
+          done < "$(workspaces.conditions.path)/build.env"
+          true
         else
           echo 'Workspace conditions build.env not found'
           exit 1;
@@ -91,15 +94,14 @@ spec:
         TVAR='BUILD_$(params.COMPONENT)'
         COMPONENT=${TVAR//\-/_}
         COMPONENT=${COMPONENT^^}
-        echo $COMPONENT=${!COMPONENT}
+        echo $COMPONENT=${!COMPONENT:-false}
 
         # Check if this image needs to be built.
-        if [ "${!COMPONENT}" = true ] || [ "$(params.BUILD)" = "yes" ]; then
+        if [[ "$(params.BUILD)" == yes || ( "$(params.BUILD)" != no && "${!COMPONENT:-false}" == true ) ]]; then
           echo 'Build $(params.IMAGE)'
           if [ ! -z "$IMAGE_REGISTRY_USER" ];  then
-            buildah login \
-              -u $IMAGE_REGISTRY_USER \
-              -p $IMAGE_REGISTRY_PASS $(params.IMAGE_REGISTRY) > /dev/null
+            printf '%s' "$IMAGE_REGISTRY_PASS" | buildah login \
+              -u "$IMAGE_REGISTRY_USER" --password-stdin "$(params.IMAGE_REGISTRY)" > /dev/null
           fi
 
           # Build the image.
