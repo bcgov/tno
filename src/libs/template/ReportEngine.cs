@@ -12,6 +12,7 @@ using TNO.Core.Exceptions;
 using TNO.Core.Extensions;
 using TNO.Core.Http;
 using TNO.Core.Reporting;
+using TNO.Core.Storage;
 using TNO.TemplateEngine.Config;
 using TNO.TemplateEngine.Models;
 using TNO.API.Models.Charts;
@@ -710,8 +711,19 @@ public partial class ReportEngine : IReportEngine
                                 imageBytes = memoryStream.ToArray();
                             }
 
-                            var pathToImage = $"reports/{report.Id}-{report.Name}/image-{sectionData.Id}-{currentDate:yyyy-MM-dd}{fileExtension}";
-                            var fullPath = Path.Combine(pathToFiles, pathToImage);
+                            // The image is kept under the storage folder, the path is resolved there before anything is written.
+                            var pathToImage = ReportImageCachePath.For(report.Id, report.Name, sectionData.Id, currentDate, fileExtension);
+                            string fullPath;
+                            try
+                            {
+                                fullPath = StoragePath.Resolve(pathToFiles, pathToImage);
+                            }
+                            catch (Exception ex)
+                            {
+                                // The section keeps the image's own address.
+                                this.Logger.LogError(ex, "Section image is not cached, its path could not be resolved under the storage folder, reportId:{reportId} sectionId:{sectionId}", report.Id, section.Id);
+                                return;
+                            }
                             var directory = Path.GetDirectoryName(fullPath);
                             if (!string.IsNullOrEmpty(directory))
                                 Directory.CreateDirectory(directory);
