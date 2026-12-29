@@ -313,7 +313,7 @@ class SetupChartsKey(unittest.TestCase):
         return result.stdout
 
     def snapshot(self):
-        return {str(p.relative_to(self.root)): p.read_bytes()
+        return {p.relative_to(self.root).as_posix(): p.read_bytes()
                 for p in self.root.rglob('.env') if p.is_file()}
 
     def keys(self):
