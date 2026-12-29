@@ -16,8 +16,9 @@ const readPalette = (value: string): string[] | undefined => {
 };
 
 /**
- * Prepare chart data from the API for Chart.js in the browser. The API provides the colours for
- * the Charts API, which can evaluate a function that picks the colour of each sentiment value.
+ * Prepare chart data from the API for Chart.js in the browser. The API provides each colour as a
+ * list, a colour, or a sentiment marker. A list is kept; a colour string becomes one colour per
+ * value, from the marker's palette or the settings palette.
  * @param data The chart data from the API.
  * @param settings The chart settings.
  * @returns The chart data to display.

@@ -41,7 +41,8 @@ public static class ProcessRunner
     /// <returns></returns>
     /// <exception cref="TimeoutException">The program ran longer than 'options.Timeout'.</exception>
     /// <exception cref="OperationCanceledException">The caller cancelled the run.</exception>
-    /// <exception cref="InvalidOperationException">The program wrote more than 'options.MaxStdoutBytes', or could not be started.</exception>
+    /// <exception cref="InvalidOperationException">The program wrote more than 'options.MaxStdoutBytes'.</exception>
+    /// <exception cref="Win32Exception">The program could not be started, for example because it was not found.</exception>
     public static async Task<ProcessResult> RunAsync(string fileName, IEnumerable<string> arguments, ProcessRunOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(fileName);
@@ -65,6 +66,7 @@ public static class ProcessRunner
         if (!String.IsNullOrEmpty(options.WorkingDirectory)) info.WorkingDirectory = options.WorkingDirectory;
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
 
+        // Start throws Win32Exception when the program cannot be started. A null result means no new process was started.
         using var process = Process.Start(info) ?? throw new InvalidOperationException($"Failed to start {fileName}");
         using var timeout = new CancellationTokenSource();
         using var abort = new CancellationTokenSource();
