@@ -337,15 +337,17 @@ public partial class ReportEngine : IReportEngine
 
     /// <summary>
     /// Post the chart data to the Charts API. The shared key is sent in a header when one is
-    /// configured. The key is never written to a log.
+    /// configured, without the whitespace around it: a key read from a file usually ends with a
+    /// line break. A key that is empty or only whitespace is no key, and no header is sent.
+    /// The key is never written to a log.
     /// </summary>
     /// <param name="url"></param>
     /// <param name="content"></param>
     /// <returns></returns>
     private async Task<HttpResponseMessage> PostToChartsApiAsync(Uri url, HttpContent content)
     {
-        var apiKey = this.ChartsOptions.ApiKey;
-        if (String.IsNullOrWhiteSpace(apiKey))
+        var apiKey = this.ChartsOptions.ApiKey?.Trim();
+        if (String.IsNullOrEmpty(apiKey))
         {
             if (Interlocked.Exchange(ref _chartsKeyMissingLogged, 1) == 0)
                 this.Logger.LogWarning("Charts:ApiKey is not configured, requests to the Charts API are sent without the {header} header", ChartsKeyHeader);

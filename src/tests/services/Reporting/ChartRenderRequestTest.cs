@@ -136,6 +136,8 @@ public class ChartRenderRequestTest
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
+    [InlineData("\n")]
+    [InlineData(" \r\n\t")]
     public async Task ApiKey_WhenNotConfigured_SendsNoHeader(string apiKey)
     {
         chartsOptions.ApiKey = apiKey;
@@ -144,6 +146,21 @@ public class ChartRenderRequestTest
 
         Assert.Equal(Image, image);
         Assert.Empty(Assert.Single(requests).Headers);
+    }
+
+    [Theory]
+    [InlineData(ApiKey + "\n")]
+    [InlineData(ApiKey + "\r\n")]
+    [InlineData("  " + ApiKey + " \t")]
+    [InlineData("\n" + ApiKey + "\n\n")]
+    public async Task ApiKey_WithWhitespaceAroundIt_IsSentWithoutIt(string apiKey)
+    {
+        chartsOptions.ApiKey = apiKey;
+
+        var image = await Engine().GenerateBase64ImageAsync(Chart(ChartData("#0a0")));
+
+        Assert.Equal(Image, image);
+        Assert.Equal(new[] { ApiKey }, Assert.Single(requests).Headers["X-Charts-Key"]);
     }
 
     [Fact]
