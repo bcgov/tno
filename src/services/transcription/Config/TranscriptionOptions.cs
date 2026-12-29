@@ -48,5 +48,33 @@ public class TranscriptionOptions : ServiceOptions
     /// get/set - old TNO content tag
     /// </summary>
     public string OldTnoContentTagName { get; set; } = "";
+
+    /// <summary>
+    /// get/set - The ffmpeg executable.
+    /// </summary>
+    public string FFmpegPath { get; set; } = "ffmpeg";
+
+    /// <summary>
+    /// get/set - The longest time ffmpeg may take to extract the audio of one file, in minutes. A value below 1 uses the default.
+    /// </summary>
+    public int AudioExtractionTimeoutMinutes { get; set; } = DefaultAudioExtractionTimeoutMinutes;
+    #endregion
+
+    #region Constants
+    /// <summary>
+    /// The default for 'AudioExtractionTimeoutMinutes'.
+    /// </summary>
+    public const int DefaultAudioExtractionTimeoutMinutes = 120;
+    #endregion
+
+    #region Methods
+    /// <summary>
+    /// The time limit for extracting the audio of one file.
+    /// </summary>
+    /// <returns></returns>
+    public TimeSpan GetAudioExtractionTimeout()
+    {
+        return TimeSpan.FromMinutes(AudioExtractionTimeoutMinutes < 1 ? DefaultAudioExtractionTimeoutMinutes : AudioExtractionTimeoutMinutes);
+    }
     #endregion
 }
