@@ -55,7 +55,15 @@ describe('checkCallerKey', () => {
     expect(checkCallerKey(`${key}-and-more`)).toBe(`${key}-and-more`);
   });
 
-  it.each([[undefined], ['']])('refuses a key that is not set (%j)', (value) => {
+  it.each([
+    ['a line break after it', `${key}\n`],
+    ['a line break in the Windows form after it', `${key}\r\n`],
+    ['spaces around it', `  ${key}\t`],
+  ])('returns the key without the whitespace when it has %s', (_, value) => {
+    expect(checkCallerKey(value)).toBe(key);
+  });
+
+  it.each([[undefined], [''], [' '], ['\n']])('refuses a key that is not set (%j)', (value) => {
     expect(() => checkCallerKey(value)).toThrow('CHARTS_API_KEY is not set.');
   });
 
@@ -72,6 +80,13 @@ describe('checkCallerKey', () => {
 
     expect(message).toBe('CHARTS_API_KEY must be at least 32 characters.');
     expect(message).not.toContain(short);
+  });
+
+  it('does not count the whitespace around a key towards its length', () => {
+    const padded = `${'k'.repeat(minCallerKeyLength - 1)}\n`;
+    expect(padded).toHaveLength(minCallerKeyLength);
+
+    expect(() => checkCallerKey(padded)).toThrow('at least 32 characters');
   });
 });
 
@@ -96,6 +111,27 @@ describe('requireCallerKey', () => {
     expect(next).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['a space after it', `${key} `],
+    ['whitespace around it', ` \t${key} `],
+  ])('lets a request through when the header holds the key with %s', (_, supplied) => {
+    const { answer, next } = run({ [callerKeyHeader]: supplied });
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(answer).toEqual({});
+  });
+
+  it.each([
+    ['a line break after it', `${key}\n`],
+    ['a line break in the Windows form after it', `${key}\r\n`],
+    ['spaces around it', ` ${key} `],
+  ])('accepts the key when the configured value has %s', (_, configured) => {
+    const { answer, next } = run({ [callerKeyHeader]: key }, configured);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(answer).toEqual({});
+  });
+
   it('answers 401 when the header is missing', () => {
     const { answer, next } = run({});
 
@@ -108,8 +144,9 @@ describe('requireCallerKey', () => {
     ['the start of the key', key.slice(0, -1)],
     ['the key with more after it', `${key}k`],
     ['the key in another case', key.toUpperCase()],
-    ['the key with a space after it', `${key} `],
+    ['the key with a space inside it', `${key.slice(0, 5)} ${key.slice(5)}`],
     ['an empty value', ''],
+    ['whitespace only', '  '],
   ])('answers 401 for %s', (_, supplied) => {
     const { answer, next } = run({ [callerKeyHeader]: supplied });
 

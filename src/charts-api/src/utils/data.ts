@@ -37,14 +37,3 @@ export const removeUnsetColors = <T extends { datasets?: any[] }>(data: T): T =>
   });
   return data;
 };
-
-/**
- * Convert JSON object to a base64 string.
- * @param data JSON object that will be converted to base64 string.
- * @returns Base64 string data.
- */
-export const convertChartJsConfigToBase64String = (data: object) => {
-  const json = JSON.stringify(data);
-  const b = Buffer.from(json);
-  return b.toString('base64');
-};

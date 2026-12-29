@@ -87,6 +87,51 @@ describe('applyChartJsOptions', () => {
     expect(result.plugins.tooltip.formatter).toBe(text);
   });
 
+  it('keeps data label options of false, without defaults or a formatter', () => {
+    const result = applyChartJsOptions({ plugins: { datalabels: false } });
+
+    expect(result.plugins).toEqual({
+      datalabels: false,
+      legend: { labels: {}, title: { display: false } },
+      title: { display: false },
+      subtitle: { display: false },
+    });
+  });
+
+  it.each([[null], [true], [0], [5], ['text'], [[]], [[{ display: true }]]])(
+    'refuses data label options of %j and names the field',
+    (datalabels) => {
+      let error: unknown;
+      try {
+        applyChartJsOptions({ plugins: { datalabels } });
+      } catch (ex) {
+        error = ex;
+      }
+
+      expect(error).toBeInstanceOf(ValidationError);
+      expect((error as ValidationError).field).toBe('options.plugins.datalabels');
+      expect((error as ValidationError).message).toBe(
+        'options.plugins.datalabels: must be an object, or false for no data labels',
+      );
+    },
+  );
+
+  it.each([[null], [false], [true], [0], [5], ['text'], [[]]])(
+    'refuses plugin options of %j and names the field',
+    (plugins) => {
+      let error: unknown;
+      try {
+        applyChartJsOptions({ plugins });
+      } catch (ex) {
+        error = ex;
+      }
+
+      expect(error).toBeInstanceOf(ValidationError);
+      expect((error as ValidationError).field).toBe('options.plugins');
+      expect((error as ValidationError).message).toBe('options.plugins: must be an object');
+    },
+  );
+
   it.each([['(value) => value + 1'], [{ name: 'currency' }], [42]])(
     'UnrecognisedFormatter_IsRejected: %j',
     (formatter) => {

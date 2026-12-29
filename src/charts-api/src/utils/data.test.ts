@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  convertBase64ConfigToChartJsConfig,
-  convertBase64ToJson,
-  convertChartJsConfigToBase64String,
-  removeUnsetColors,
-} from './data';
+import { convertBase64ConfigToChartJsConfig, convertBase64ToJson, removeUnsetColors } from './data';
 import { ValidationError } from './formatters';
 
 const toBase64 = (value: object) => Buffer.from(JSON.stringify(value), 'utf8').toString('base64');
@@ -15,7 +10,6 @@ describe('convertBase64ToJson', () => {
     const data = { labels: ['Montréal', 'Québec', 'Haida Gwaii – X̱aayda', '日本'] };
 
     expect(convertBase64ToJson(toBase64(data))).toEqual(data);
-    expect(convertBase64ToJson(convertChartJsConfigToBase64String(data))).toEqual(data);
   });
 });
 

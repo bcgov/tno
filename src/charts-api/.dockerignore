@@ -10,3 +10,5 @@ node_modules/
 .vscode/
 .devcontainer
 coverage/
+.env
+.env.*

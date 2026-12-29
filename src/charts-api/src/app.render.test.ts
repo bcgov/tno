@@ -87,6 +87,12 @@ describe('GET /health', () => {
 });
 
 describe('the caller key', () => {
+  it('draws a chart when the header holds the key with whitespace around it', async () => {
+    const response = await send('/base64/bar', { callerKey: `  ${key} `, body: chartData });
+
+    expect(response.status).toBe(200);
+  });
+
   it.each([
     ['no key', null],
     ['another key', 'another-key-of-a-usable-length-0123456789'],
@@ -118,6 +124,25 @@ describe('the caller key', () => {
     const response = await send('/base64/bar', { callerKey: null, body: '{ not json' });
 
     expect(response.status).toBe(401);
+  });
+
+  it('accepts the key when the configured value ends in a line break', async () => {
+    const server = createApp({ callerKey: `${key}\n` }).listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/base64/bar`;
+    const post = (callerKey: string) =>
+      fetch(url, {
+        method: 'POST',
+        headers: { [headerName]: callerKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify(chartData),
+      });
+
+    try {
+      expect((await post(key)).status).toBe(200);
+      expect((await post(`${key}x`)).status).toBe(401);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 
   it('refuses to create the application without a usable key', () => {
@@ -183,6 +208,19 @@ describe('POST /base64/:type', () => {
       });
     },
   );
+
+  it('draws a chart without data labels when the options hold false for them', async () => {
+    const options = { plugins: { datalabels: false } };
+    const withLabels = { plugins: { datalabels: { labels: { title: { display: true } } } } };
+
+    const response = await draw(`${optionsQuery(options)}&width=300&height=200`);
+    const labelled = await draw(`${optionsQuery(withLabels)}&width=300&height=200`);
+    const text = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(text).toMatch(/^data:image\/png;base64,/);
+    expect(text).not.toBe(await labelled.text());
+  });
 
   it('keeps no chart after a request', async () => {
     await (await draw('?width=300&height=200')).text();
@@ -432,6 +470,41 @@ describe('a request that cannot be read', () => {
       status: 400,
       contentType: expect.stringContaining('application/json'),
       body: { error: 'options: must be the base64 text of a JSON object', field: 'options' },
+    });
+  });
+
+  it.each([
+    [
+      'plugin options that are not an object',
+      { plugins: 5 },
+      'options.plugins: must be an object',
+      'options.plugins',
+    ],
+    [
+      'plugin options of null',
+      { plugins: null },
+      'options.plugins: must be an object',
+      'options.plugins',
+    ],
+    [
+      'data label options that are neither an object nor false',
+      { plugins: { datalabels: true } },
+      'options.plugins.datalabels: must be an object, or false for no data labels',
+      'options.plugins.datalabels',
+    ],
+    [
+      'data label options of null',
+      { plugins: { datalabels: null } },
+      'options.plugins.datalabels: must be an object, or false for no data labels',
+      'options.plugins.datalabels',
+    ],
+  ])('answers 400 naming the field for %s', async (_, options, error, field) => {
+    const response = await draw(optionsQuery(options));
+
+    expect(await errorOf(response)).toEqual({
+      status: 400,
+      contentType: expect.stringContaining('application/json'),
+      body: { error, field },
     });
   });
 
