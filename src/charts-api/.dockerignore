@@ -9,4 +9,4 @@ build/
 node_modules/
 .vscode/
 .devcontainer
-.yarn/cache
+coverage/
