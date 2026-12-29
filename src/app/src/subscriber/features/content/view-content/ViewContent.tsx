@@ -1,5 +1,4 @@
 import { AxiosError } from 'axios';
-import parse from 'html-react-parser';
 import React from 'react';
 import { FaFeather } from 'react-icons/fa';
 import { FaCopyright } from 'react-icons/fa6';
@@ -16,6 +15,7 @@ import {
   IWorkOrderMessageModel,
   IWorkOrderModel,
   MessageTargetKey,
+  parseSafeHtml,
   Row,
   Show,
   Spinner,
@@ -478,7 +478,7 @@ export const ViewContent: React.FC<IViewContentProps> = ({ setActiveContent, act
             />
             <h3 className="transcript-heading">Transcript:</h3>
           </Row>
-          <Col>{content && parse(showTranscription(content))}</Col>
+          <Col>{content && parseSafeHtml(showTranscription(content), 'article')}</Col>
         </Show>
         <Show
           visible={

@@ -1,7 +1,7 @@
 import React from 'react';
 import { useSearchParams } from 'react-router';
 
-import { Col, IReportResultModel, Loader, Show } from '@/shared';
+import { Col, IReportResultModel, Loader, SafeHtml, Show } from '@/shared';
 import { dayjs } from '@/shared/utils/date';
 import { DateFilter } from '@/subscriber/components/date-filter';
 import { useContent, useReportInstances, useSettings } from '@/subscriber/store/hooks';
@@ -90,14 +90,8 @@ const EventOfTheDayPreview: React.FC = () => {
         />
         <Show visible={!isLoading && !!preview}>
           <Col className="preview-report">
-            <div
-              className="preview-subject"
-              dangerouslySetInnerHTML={{ __html: preview?.subject ?? '' }}
-            ></div>
-            <div
-              className="preview-body"
-              dangerouslySetInnerHTML={{ __html: preview?.body ?? '' }}
-            ></div>
+            <SafeHtml className="preview-subject" html={preview?.subject} profile="document" />
+            <SafeHtml className="preview-body" html={preview?.body} profile="document" />
           </Col>
         </Show>
       </Show>

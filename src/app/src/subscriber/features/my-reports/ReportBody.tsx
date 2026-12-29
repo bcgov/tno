@@ -1,6 +1,8 @@
 import React from 'react';
 import styled from 'styled-components';
 
+import { SafeHtml } from '@/shared';
+
 const Body = styled.div`
   /* Report templates emit sibling blocks; defer their layout and paint until nearby.
      Keep the HTML mounted so find-in-page, selection and report anchors still work. */
@@ -21,5 +23,5 @@ const Body = styled.div`
 
 /** Shared by the editable preview and the AI prompt workbench. */
 export const ReportBody = React.memo(({ html }: { html: string }) => (
-  <Body className="preview-body" dangerouslySetInnerHTML={{ __html: html }} />
+  <SafeHtml as={Body} className="preview-body" html={html} profile="document" />
 ));

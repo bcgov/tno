@@ -1,8 +1,7 @@
-import parse from 'html-react-parser';
 import React, { type JSX } from 'react';
 import { useSearchParams } from 'react-router';
 
-import { Col, IReportResultModel, Loader, Show } from '@/shared';
+import { Col, IReportResultModel, Loader, parseSafeHtml, Show } from '@/shared';
 import { dayjs } from '@/shared/utils/date';
 import { DateFilter } from '@/subscriber/components/date-filter';
 import { useAVOverviewInstances, useContent, useLookup } from '@/subscriber/store/hooks';
@@ -131,7 +130,7 @@ const AVOverviewPreview: React.FC = () => {
 
   React.useEffect(() => {
     if (!preview?.body) return;
-    const htmlToReactElements = parse(preview?.body ?? '');
+    const htmlToReactElements = parseSafeHtml(preview?.body, 'document');
     setReactElements(htmlToReactElements);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preview?.body]);

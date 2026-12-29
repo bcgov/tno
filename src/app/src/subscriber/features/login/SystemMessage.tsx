@@ -1,7 +1,7 @@
 import React from 'react';
 import { FaBell } from 'react-icons/fa6';
 
-import { Col, ISystemMessageModel, Show } from '@/shared';
+import { Col, ISystemMessageModel, SafeHtml, Show } from '@/shared';
 import { useSystemMessages } from '@/subscriber/store/hooks';
 
 import * as styled from './styled';
@@ -26,11 +26,7 @@ export const SystemMessage: React.FC = () => {
           <div className="system-message-containing-box">
             <b className="alert-title">System Alerts &amp; Info</b>
             <FaBell className="bell-icon" />
-            <div
-              dangerouslySetInnerHTML={{
-                __html: systemMessage?.message ?? '',
-              }}
-            ></div>
+            <SafeHtml html={systemMessage?.message} profile="article" />
           </div>
         </Col>
       </Show>
