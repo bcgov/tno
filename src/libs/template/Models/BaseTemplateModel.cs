@@ -1,6 +1,7 @@
 ﻿using System.Web;
 using RazorEngineCore;
 using TNO.Core.Extensions;
+using TNO.Core.Storage;
 
 namespace TNO.TemplateEngine.Models;
 
@@ -65,14 +66,24 @@ public abstract class BaseTemplateModel<T> : RazorEngineTemplateBase
     #region Methods
     /// <summary>
     /// Fetch the image from the specified 'path' and convert it into a base64 string.
+    /// The path is resolved under 'uploadPath' after it is decoded.
+    /// A path that does not resolve under 'uploadPath' is treated as a missing image.
     /// </summary>
     /// <param name="uploadPath"></param>
     /// <param name="path"></param>
-    /// <returns></returns>
+    /// <returns>The base64 image, or null when there is no image under 'uploadPath'.</returns>
     public static string? ConvertImageToBase64String(string uploadPath, string? path)
     {
         path = string.IsNullOrWhiteSpace(path) ? "" : HttpUtility.UrlDecode(path).MakeRelativePath();
-        var fullPath = Path.Combine(uploadPath, path).Replace('\\', '/');
+        string fullPath;
+        try
+        {
+            fullPath = StoragePath.Resolve(uploadPath, path).Replace('\\', '/');
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
         if (!fullPath.FileExists()) return null;
 
         using FileStream fileStream = new(fullPath, FileMode.Open, FileAccess.Read);
