@@ -50,9 +50,17 @@ public class ChartDataEngineTest
     [Fact]
     public void Colours_AreShared_WithTheTemplateHelpers()
     {
-        var colors = new[] { "#1", "#2", "#3" };
+        var colors = new[] { "#111", "#222", "#333" };
         Assert.Equal(TNO.API.Models.Charts.ChartColors.GetColors(colors, 1, "source", "a", "count"), TNO.TemplateEngine.ReportExtensions.GetColors(colors, 1, "source", "a", "count"));
-        Assert.Equal("""["#2"]""", TNO.TemplateEngine.ReportExtensions.GetColors(colors, 1, "source", "a", "count"));
+        Assert.Equal("""["#222"]""", TNO.TemplateEngine.ReportExtensions.GetColors(colors, 1, "source", "a", "count"));
+    }
+
+    [Fact]
+    public void Colours_TheTemplateHelpers_ReturnTheSentimentMarker()
+    {
+        var colors = new[] { "#0a0", "#aa0", "#a00" };
+        Assert.Equal("\"mmi:sentiment:v1|#0a0|#aa0|#a00\"", TNO.TemplateEngine.ReportExtensions.GetSentimentColorScript(colors));
+        Assert.Equal(TNO.TemplateEngine.ReportExtensions.GetSentimentColorScript(colors), TNO.TemplateEngine.ReportExtensions.GetColors(colors, 0, "", "a", "sentiment"));
     }
 
     [Theory]
