@@ -23,6 +23,7 @@
     <PackageReference Include="AWSSDK.Extensions.NETCore.Setup" Version="4.0.102.7" />
     <PackageReference Include="AWSSDK.S3" Version="4.0.104.8" />
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
+    <PackageReference Include="HtmlSanitizer" Version="9.2.1039" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
