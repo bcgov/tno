@@ -223,8 +223,8 @@ public class ReportInstanceController : ControllerBase
     [SwaggerOperation(Tags = new[] { "Report" })]
     public async Task<IActionResult> ViewAsync(int id, [FromServices] ILinkGrantService linkGrantService, bool regenerate = false)
     {
-        // A grant only ever shows what is stored, so it is not looked up for a request to regenerate.
-        var hasGrant = !regenerate && HasLinkGrant(linkGrantService, id);
+        // A grant only shows what is stored; a request to regenerate is answered by the signed-in viewer's rights.
+        var hasGrant = HasLinkGrant(linkGrantService, id);
         var isSignedIn = this.User.Identity?.IsAuthenticated == true;
         if (!hasGrant && !isSignedIn) return Unauthorized();
 
