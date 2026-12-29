@@ -101,14 +101,15 @@ public class StorageController : ControllerBase
             {
                 var configuration = _connection.GetConfiguration(dataLocation.Connection);
                 var locationPath = configuration.GetDictionaryJsonValue<string>("path") ?? "";
+                var remotePath = RemotePath(locationPath, path, true);
                 using var client = _connection.CreateSftpClient(configuration);
                 try
                 {
                     client.Connect();
 
-                    if (!client.Exists(Path.Combine(locationPath, path))) return new NoContentResult();
+                    if (!client.Exists(remotePath)) return new NoContentResult();
 
-                    var files = client.ListDirectory(Path.Combine(locationPath, path));
+                    var files = client.ListDirectory(remotePath);
                     return new JsonResult(new DirectoryModel(files, _apiOptions.DataLocation == dataLocation?.Name));
                 }
                 finally
@@ -153,11 +154,12 @@ public class StorageController : ControllerBase
             {
                 var configuration = _connection.GetConfiguration(dataLocation.Connection);
                 var locationPath = configuration.GetDictionaryJsonValue<string>("path") ?? "";
+                var remotePath = RemotePath(locationPath, path, true);
                 using var client = _connection.CreateSftpClient(configuration);
                 try
                 {
                     client.Connect();
-                    return client.Exists(Path.Combine(locationPath, path)) ? new OkResult() : new NoContentResult();
+                    return client.Exists(remotePath) ? new OkResult() : new NoContentResult();
                 }
                 finally
                 {
@@ -413,11 +415,11 @@ public class StorageController : ControllerBase
             {
                 var configuration = _connection.GetConfiguration(dataLocation.Connection);
                 var locationPath = configuration.GetDictionaryJsonValue<string>("path") ?? "";
+                var safePath = RemotePath(locationPath, path, false);
                 using var client = _connection.CreateSftpClient(configuration);
                 try
                 {
                     client.Connect();
-                    var safePath = Path.Combine(locationPath, path);
                     if (!client.Exists(safePath)) throw new InvalidOperationException($"File does not exist: '{path}'");
 
                     var info = new ItemModel(Path.GetFileName(safePath), client.GetAttributes(safePath), _apiOptions.DataLocation == dataLocation?.Name);
@@ -480,7 +482,7 @@ public class StorageController : ControllerBase
             if (dataLocation.Connection == null || dataLocation.Connection?.ConnectionType == ConnectionType.LocalVolume)
             {
                 var safePath = StoragePath.Resolve(_storageOptions.GetCapturePath(), path.MakeRelativePath());
-                var file = await FfmpegHelper.CreateClipAsync(safePath, start, end, StoragePath.FileName(outputName));
+                var file = await FfmpegHelper.CreateClipAsync(safePath, start, end, StoragePath.FileName(outputName), _storageOptions);
                 return new JsonResult(new ItemModel(_storageOptions.GetCapturePath(), file, true));
             }
             else throw new NotImplementedException($"Location connection type '{dataLocation.Connection?.ConnectionType}' not implemented yet.");
@@ -488,7 +490,7 @@ public class StorageController : ControllerBase
         else
         {
             var safePath = StoragePath.Resolve(_storageOptions.GetUploadPath(), path.MakeRelativePath());
-            var file = await FfmpegHelper.CreateClipAsync(safePath, start, end, StoragePath.FileName(outputName));
+            var file = await FfmpegHelper.CreateClipAsync(safePath, start, end, StoragePath.FileName(outputName), _storageOptions);
             return new JsonResult(new ItemModel(_storageOptions.GetUploadPath(), file, true));
         }
     }
@@ -515,7 +517,7 @@ public class StorageController : ControllerBase
             if (dataLocation.Connection == null || dataLocation.Connection?.ConnectionType == ConnectionType.LocalVolume)
             {
                 var safePath = StoragePath.Resolve(_storageOptions.GetCapturePath(), path.MakeRelativePath());
-                var file = await FfmpegHelper.JoinClipsAsync(safePath, StoragePath.FileName(prefix));
+                var file = await FfmpegHelper.JoinClipsAsync(safePath, StoragePath.FileName(prefix), _storageOptions);
                 return new JsonResult(new ItemModel(_storageOptions.GetCapturePath(), file, true));
             }
             else throw new NotImplementedException($"Location connection type '{dataLocation.Connection?.ConnectionType}' not implemented yet.");
@@ -523,7 +525,7 @@ public class StorageController : ControllerBase
         else
         {
             var safePath = StoragePath.Resolve(_storageOptions.GetUploadPath(), path.MakeRelativePath());
-            var file = await FfmpegHelper.JoinClipsAsync(safePath, StoragePath.FileName(prefix));
+            var file = await FfmpegHelper.JoinClipsAsync(safePath, StoragePath.FileName(prefix), _storageOptions);
             return new JsonResult(new ItemModel(_storageOptions.GetUploadPath(), file, true));
         }
     }
@@ -556,7 +558,7 @@ public class StorageController : ControllerBase
         {
             try
             {
-                var filePath = Path.Combine(_storageOptions.GetUploadPath(), fileReference.Path);
+                var filePath = StoragePath.Resolve(_storageOptions.GetUploadPath(), fileReference.Path);
 
                 if (System.IO.File.Exists(filePath))
                 {
@@ -676,12 +678,12 @@ public class StorageController : ControllerBase
                 else
                 {
                     // If it is local file
-                    var filePath = Path.Combine(_storageOptions.GetUploadPath(), fileReference.Path);
+                    var filePath = StoragePath.Resolve(_storageOptions.GetUploadPath(), fileReference.Path);
 
                     try
                     {
                         _logger.LogInformation("File found, getting duration for {Path}", filePath);
-                        var duration = await FfmpegHelper.GetVideoDurationAsync(filePath);
+                        var duration = await FfmpegHelper.GetVideoDurationAsync(filePath, _storageOptions);
                         fileReference.RunningTime = (int)Math.Round(duration * 1000);
                         await _fileReferenceService.UpdateAsync(fileReference);
                         successFiles.Add($"{fileReference.Path} (duration: {fileReference.RunningTime}ms)");
@@ -707,6 +709,22 @@ public class StorageController : ControllerBase
             SuccessFiles = successFiles,
             FailedFiles = failedFiles
         });
+    }
+
+    /// <summary>
+    /// Join a path to a remote (SFTP) location, requiring a relative path that stays below the location.
+    /// </summary>
+    /// <param name="locationPath">The location's configured path.</param>
+    /// <param name="path">The relative path requested.</param>
+    /// <param name="allowLocation">Whether an empty path, which names the location itself, is accepted.</param>
+    /// <returns>The path on the remote server.</returns>
+    /// <exception cref="ArgumentException">The path is rooted, has a '..' segment or has control characters.</exception>
+    private static string RemotePath(string locationPath, string path, bool allowLocation)
+    {
+        if (allowLocation && path.Length == 0) return Path.Combine(locationPath, path);
+        if (!StoragePath.IsSafeRelative(path))
+            throw new ArgumentException("The path must stay within the storage location.", nameof(path));
+        return Path.Combine(locationPath, path);
     }
     #endregion
 }

@@ -548,8 +548,8 @@ public class ContentController : ControllerBase
         {
             try
             {
-                var filePath = Path.Combine(_storageOptions.GetUploadPath(), updatedFileReference.Path);
-                var duration = await FfmpegHelper.GetVideoDurationAsync(filePath);
+                var filePath = StoragePath.Resolve(_storageOptions.GetUploadPath(), updatedFileReference.Path);
+                var duration = await FfmpegHelper.GetVideoDurationAsync(filePath, _storageOptions);
                 updatedFileReference.RunningTime = (int)Math.Round(duration * 1000);
                 await _fileReferenceService.UpdateAsync(updatedFileReference);
             }
@@ -646,7 +646,8 @@ public class ContentController : ControllerBase
             var configuration = _connection.GetConfiguration(dataLocation.Connection);
             var locationPath = configuration.GetDictionaryJsonValue<string>("path") ?? "";
 
-            var safePath = Path.Combine(locationPath, path);
+            // A location without a configured path resolves relative paths from the working directory.
+            var safePath = StoragePath.Resolve(String.IsNullOrEmpty(locationPath) ? "." : locationPath, path);
             if (!safePath.FileExists()) throw new NoContentException("File does not exist");
 
             var file = new FileInfo(safePath);
@@ -661,7 +662,7 @@ public class ContentController : ControllerBase
         }
         else if (dataLocation?.Connection == null)
         {
-            var safePath = Path.Combine(_storageOptions.GetUploadPath(), path);
+            var safePath = StoragePath.Resolve(_storageOptions.GetUploadPath(), path);
             if (!safePath.FileExists()) throw new NoContentException("File does not exist");
 
             var file = new FileInfo(safePath);
