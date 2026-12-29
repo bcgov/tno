@@ -15,11 +15,15 @@ vi.mock('../../../features/my-reports/ReportInstanceView', () => ({
   ReportInstanceView: (props: Record<string, unknown>) => state.instanceView(props),
 }));
 
-const renderAt = (path: string) => {
+/**
+ * Render the view with the router at one address and the browser at another. The two differ when
+ * the sign-on check restores the fragment after the router has taken its location.
+ */
+const renderAt = (routerPath: string, browserPath: string = routerPath) => {
   // The view tells an instance link from a report link by the browser's address.
-  window.history.replaceState(null, '', path);
+  window.history.replaceState(null, '', browserPath);
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[routerPath]}>
       <Routes>
         <Route path="/report/instances/:id/view" element={<ReportView regenerate={false} />} />
         <Route path="/reports/:id/view" element={<ReportView />} />
@@ -64,6 +68,23 @@ describe('Emailed report link', () => {
     expect(state.generateReport).toHaveBeenCalledWith(3);
     expect(state.instanceView).toHaveBeenLastCalledWith(
       expect.objectContaining({ linkToken: undefined }),
+    );
+  });
+
+  it("reads the token from the browser's address when the router still holds the sign-on callback", () => {
+    renderAt(
+      '/report/instances/7/view#error=login_required&state=x',
+      '/report/instances/7/view#g=abc',
+    );
+    expect(state.instanceView).toHaveBeenLastCalledWith(
+      expect.objectContaining({ instanceId: 7, linkToken: 'abc' }),
+    );
+  });
+
+  it("passes no token when only the router's location has a fragment", () => {
+    renderAt('/report/instances/7/view#g=abc', '/report/instances/7/view');
+    expect(state.instanceView).toHaveBeenLastCalledWith(
+      expect.objectContaining({ instanceId: 7, linkToken: undefined }),
     );
   });
 });

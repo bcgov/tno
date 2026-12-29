@@ -241,4 +241,25 @@ describe('Emailed report link states', () => {
     expect(screen.getByText(/This chart could not be included in this report/)).toBeInTheDocument();
     expect(screen.getByText('After')).toBeInTheDocument();
   });
+
+  it('sends one request when effects run twice in strict mode', async () => {
+    state.view.mockReturnValue(new Promise(() => {}));
+    await act(async () => {
+      render(<React.StrictMode>{view({ instanceId: 7, linkToken: 'abc' })}</React.StrictMode>);
+    });
+    expect(state.view).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends one new request when trying again in strict mode', async () => {
+    state.view.mockRejectedValue(statusError(500));
+    await act(async () => {
+      render(<React.StrictMode>{view({ instanceId: 7, linkToken: 'abc' })}</React.StrictMode>);
+    });
+    expect(heading()).toHaveTextContent('Report not loaded');
+    expect(state.view).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    });
+    expect(state.view).toHaveBeenCalledTimes(2);
+  });
 });

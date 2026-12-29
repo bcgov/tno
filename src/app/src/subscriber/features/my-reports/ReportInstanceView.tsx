@@ -52,6 +52,8 @@ export const ReportInstanceView: React.FC<IReportInstanceViewProps> = ({
   const { authenticated } = useKeycloakWrapper();
   const [view, setView] = React.useState<ViewState>({ kind: 'idle' });
   const headingRef = React.useRef<HTMLHeadingElement>(null);
+  // The instance whose request has not been answered yet, so the request is sent once.
+  const inFlightId = React.useRef<number>(undefined);
 
   const output = reportOutput?.instanceId === instanceId ? reportOutput : undefined;
   const isLoading = requests.some((r) => r.group.includes('view-report'));
@@ -70,13 +72,21 @@ export const ReportInstanceView: React.FC<IReportInstanceViewProps> = ({
         const status = (error as AxiosError)?.response?.status;
         if (status === 401 || status === 403) setView({ kind: 'denied', id: instanceId, status });
         else setView({ kind: 'failed', id: instanceId });
+      } finally {
+        if (inFlightId.current === instanceId) inFlightId.current = undefined;
       }
     },
     [viewReportInstance, regenerate, linkToken],
   );
 
   React.useEffect(() => {
-    if (instanceId && answeredId !== instanceId && reportOutput?.instanceId !== instanceId) {
+    if (
+      instanceId &&
+      inFlightId.current !== instanceId &&
+      answeredId !== instanceId &&
+      reportOutput?.instanceId !== instanceId
+    ) {
+      inFlightId.current = instanceId;
       handleViewReport(instanceId);
     }
     // The functions will result in infinite loop.

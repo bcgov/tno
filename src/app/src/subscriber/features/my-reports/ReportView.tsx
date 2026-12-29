@@ -1,5 +1,5 @@
 import React from 'react';
-import { useLocation, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { toast } from 'react-toastify';
 
 import { useReports } from '@/subscriber/store/hooks';
@@ -15,9 +15,6 @@ export interface IReportViewProps {
 export const ReportView: React.FC<IReportViewProps> = ({ regenerate = false }) => {
   const [, { generateReport }] = useReports();
   const { id } = useParams();
-  // The token of an emailed report link is in the fragment. It is passed to the one request that
-  // views the instance, and the address bar is left as it is.
-  const { hash } = useLocation();
 
   const reportId = parseInt(id ?? '');
   const isInstance = () => {
@@ -46,7 +43,13 @@ export const ReportView: React.FC<IReportViewProps> = ({ regenerate = false }) =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportId]);
 
-  const linkToken = isInstance() ? getLinkToken(hash) : undefined;
+  // The token of an emailed report link is in the fragment. It is read from the browser's address
+  // once, at first render: the router took its location before the sign-on check put the fragment
+  // back, so the router's location can still hold the sign-on callback. The token is passed to the
+  // one request that views the instance, and the address bar is left as it is.
+  const [linkToken] = React.useState(() =>
+    isInstance() ? getLinkToken(window.location.hash) : undefined,
+  );
 
   return (
     <ReportInstanceView instanceId={instanceId} regenerate={regenerate} linkToken={linkToken} />
