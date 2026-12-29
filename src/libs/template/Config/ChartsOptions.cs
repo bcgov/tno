@@ -20,5 +20,11 @@ public class ChartsOptions
     /// get/set - Path to the image endpoint.
     /// </summary>
     public string ImagePath { get; set; } = "/image";
+
+    /// <summary>
+    /// get/set - The key shared with the Charts API. When it has a value it is sent with each
+    /// request in the 'X-Charts-Key' header.
+    /// </summary>
+    public string ApiKey { get; set; } = "";
     #endregion
 }

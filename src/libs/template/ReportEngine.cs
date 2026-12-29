@@ -15,6 +15,7 @@ using TNO.Core.Reporting;
 using TNO.TemplateEngine.Config;
 using TNO.TemplateEngine.Models;
 using TNO.API.Models.Charts;
+using TNO.TemplateEngine.Charts;
 using TNO.TemplateEngine.Models.Charts;
 using TNO.TemplateEngine.Models.Charts.Options;
 using TNO.TemplateEngine.Models.Reports;
@@ -41,6 +42,21 @@ public partial class ReportEngine : IReportEngine
     /// </summary>
     [GeneratedRegex("data:[\\w.+-]+/[\\w.+-]+;base64,[A-Za-z0-9+/=]+", RegexOptions.IgnoreCase)]
     private static partial Regex Base64DataUriRegex();
+
+    /// <summary>
+    /// The header that carries the key shared with the Charts API.
+    /// </summary>
+    private const string ChartsKeyHeader = "X-Charts-Key";
+
+    /// <summary>
+    /// Whether this process has logged that no Charts API key is configured.
+    /// </summary>
+    private static int _chartsKeyMissingLogged;
+
+    /// <summary>
+    /// The dataset properties that may hold a colour for each value.
+    /// </summary>
+    private static readonly string[] SentimentColorProperties = ["backgroundColor", "borderColor"];
     #endregion
 
     #region Properties
@@ -288,17 +304,107 @@ public partial class ReportEngine : IReportEngine
         var optionsBase64 = ReportExtensions.EncodeChartOptions(optionsJson);
 
         // Send request to Charts API to generate base64
-        var body = new StringContent(dataJson, Encoding.UTF8, System.Net.Mime.MediaTypeNames.Application.Json);
+        var body = new StringContent(ExpandSentimentColors(dataJson), Encoding.UTF8, System.Net.Mime.MediaTypeNames.Application.Json);
         var width = model.ChartTemplate.SectionSettings.Width.HasValue ? $"width={model.ChartTemplate.SectionSettings.Width.Value}" : "";
         var height = model.ChartTemplate.SectionSettings.Height.HasValue ? $"{(String.IsNullOrWhiteSpace(width) ? "" : "&")}height={model.ChartTemplate.SectionSettings.Height.Value}" : "";
-        var response = await this.HttpClient.PostAsync(
-            this.ChartsOptions.Url.Append(
-                this.ChartsOptions.Base64Path,
-                model.ChartTemplate.SectionSettings.ChartType ?? "bar",
-                $"?{width}{height}&options={optionsBase64}"),
-            body);
-        this.Logger.LogDebug("Chart generated, chartTemplateId:{templateId}", model.ChartTemplate.Id);
-        return await response.Content.ReadAsStringAsync();
+        var url = this.ChartsOptions.Url.Append(
+            this.ChartsOptions.Base64Path,
+            model.ChartTemplate.SectionSettings.ChartType ?? "bar",
+            $"?{width}{height}&options={optionsBase64}");
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await this.PostToChartsApiAsync(url, body);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            // The Charts API could not be reached, or did not answer in time.
+            throw new ChartRenderException(null, ex);
+        }
+
+        using (response)
+        {
+            // Only an image is a chart. Any other answer is a chart that could not be drawn.
+            var answer = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode) throw ChartRenderException.FromAnswer(response.StatusCode, answer);
+            if (!answer.StartsWith("data:image/", StringComparison.Ordinal)) throw new ChartRenderException(response.StatusCode);
+
+            this.Logger.LogDebug("Chart generated, chartTemplateId:{templateId}", model.ChartTemplate.Id);
+            return answer;
+        }
+    }
+
+    /// <summary>
+    /// Post the chart data to the Charts API. The shared key is sent in a header when one is
+    /// configured. The key is never written to a log.
+    /// </summary>
+    /// <param name="url"></param>
+    /// <param name="content"></param>
+    /// <returns></returns>
+    private async Task<HttpResponseMessage> PostToChartsApiAsync(Uri url, HttpContent content)
+    {
+        var apiKey = this.ChartsOptions.ApiKey;
+        if (String.IsNullOrWhiteSpace(apiKey))
+        {
+            if (Interlocked.Exchange(ref _chartsKeyMissingLogged, 1) == 0)
+                this.Logger.LogWarning("Charts:ApiKey is not configured, requests to the Charts API are sent without the {header} header", ChartsKeyHeader);
+            return await this.HttpClient.PostAsync(url, content);
+        }
+
+        using var message = new HttpRequestMessage();
+        try
+        {
+            message.Headers.Add(ChartsKeyHeader, apiKey);
+        }
+        catch (FormatException)
+        {
+            // The reason is stated without the value, so the key stays out of the log.
+            throw new ChartRenderException(null, new InvalidOperationException("The Charts:ApiKey setting holds characters that cannot be sent in a header."));
+        }
+        return await this.HttpClient.SendAsync(url, HttpMethod.Post, message.Headers, content);
+    }
+
+    /// <summary>
+    /// Give each dataset whose colours follow the sentiment of its values one colour for each
+    /// value. Only a 'backgroundColor' or 'borderColor' that holds a sentiment marker, or the
+    /// sentiment colour script stored chart data may hold, is replaced. Every other property of
+    /// the chart data is kept as it is.
+    /// </summary>
+    /// <param name="dataJson">The chart data.</param>
+    /// <returns>The chart data to send to the Charts API.</returns>
+    private static string ExpandSentimentColors(string dataJson)
+    {
+        try
+        {
+            var root = JsonNode.Parse(dataJson);
+            if (root is not JsonObject chart || chart["datasets"] is not JsonArray datasets) return dataJson;
+
+            var expanded = false;
+            foreach (var dataset in datasets.OfType<JsonObject>())
+            {
+                double?[]? values = null;
+                foreach (var property in SentimentColorProperties)
+                {
+                    if (dataset[property] is not JsonValue color
+                        || !color.TryGetValue<string>(out var text)
+                        || !ChartColors.TryParseSentiment(text, out var palette)) continue;
+
+                    values ??= dataset["data"] is JsonArray data
+                        ? data.Select(value => value is JsonValue number && number.TryGetValue<double>(out var result) ? result : (double?)null).ToArray()
+                        : [];
+                    dataset[property] = new JsonArray(ChartColors.Expand(palette, values).Select(c => (JsonNode?)JsonValue.Create(c)).ToArray());
+                    expanded = true;
+                }
+            }
+
+            return expanded ? root.ToJsonString() : dataJson;
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
+        {
+            // Chart data that cannot be read as a tree of properties is sent as it is.
+            return dataJson;
+        }
     }
 
     /// <summary>
@@ -536,11 +642,25 @@ public partial class ReportEngine : IReportEngine
                             settings.UseAllContent ? aggregateSection : linkedReport,
                             settings.UseAllContent ? null : content);
                     var chartRequestModel = new ChartRequestModel(chartModel, chartModel.ChartData);
-                    var base64Image = await this.GenerateBase64ImageAsync(chartRequestModel);
+                    string base64Image;
+                    try
+                    {
+                        base64Image = await this.GenerateBase64ImageAsync(chartRequestModel);
+                    }
+                    catch (ChartRenderException ex)
+                    {
+                        // The report is still generated, with a notice in the place of this chart.
+                        this.Logger.LogError(ex, "Chart could not be rendered, a notice is shown in its place, reportId:{reportId} instanceId:{instanceId} sectionId:{sectionId} chartId:{chartId} status:{status} detail:{detail}", report.Id, reportInstance?.Id, section.Id, chart.Id, (int?)ex.StatusCode, ex.Detail);
+                        body = ChartImageSlot.ReplaceWithNotice(body, uid, out var outsideImageElements);
+                        if (outsideImageElements > 0)
+                            this.Logger.LogWarning("Chart placeholder is not in an image element, a transparent image is shown in its place, reportId:{reportId} instanceId:{instanceId} sectionId:{sectionId} chartId:{chartId} occurrences:{occurrences}", report.Id, reportInstance?.Id, section.Id, chart.Id, outsideImageElements);
+                        ReportSizeLimit.Validate(body.Length);
+                        return;
+                    }
                     this.Logger.LogDebug("Chart generated, reportId:{reportId} instanceId:{instanceId} sectionId:{sectionId} chartId:{chartId}", report.Id, reportInstance?.Id, section.Id, chart.Id);
 
                     // Replace Chart Stubs with the generated image.
-                    body = ReportSizeLimit.Replace(body, ReportSectionModel.GenerateChartUid(section.Id, chart.Id), base64Image);
+                    body = ReportSizeLimit.Replace(body, uid, base64Image);
                 });
             });
         }
