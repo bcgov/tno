@@ -136,6 +136,36 @@ public sealed class FileReferencePathTest : IDisposable
     }
 
     [Fact]
+    public void Attach_RootIsWorkingDirectory_CopiesTheFileUnderTheWorkingDirectory()
+    {
+        // A uniquely named folder under the working directory holds the original and the copy.
+        var folder = "file-reference-" + Guid.NewGuid().ToString("N");
+        var folderPath = Path.Combine(Directory.GetCurrentDirectory(), folder);
+        try
+        {
+            Directory.CreateDirectory(folderPath);
+            var original = Path.Combine(folderPath, "original.jpg");
+            File.WriteAllText(original, "original");
+            var content = CreateContent($"{folder}/original.jpg");
+            content.OtherSource = folder;
+            var source = new FileInfo(Path.Combine(_directory, "incoming.jpg"));
+            File.WriteAllText(source.FullName, "incoming");
+
+            var result = _service.Attach(content, source, ".");
+
+            File.Exists(original).Should().BeFalse();
+            var copied = Path.Combine(Directory.GetCurrentDirectory(), result.Path.MakeRelativePath());
+            Path.GetDirectoryName(copied).Should().Be(folderPath);
+            File.ReadAllText(copied).Should().Be("incoming");
+            _context.FileReferences.Should().ContainSingle();
+        }
+        finally
+        {
+            if (Directory.Exists(folderPath)) Directory.Delete(folderPath, true);
+        }
+    }
+
+    [Fact]
     public void DeleteAndSave_OutsideRoot_IsRefusedBeforeDelete()
     {
         var entity = new FileReference(7, "text/plain", "neighbour.txt", "../neighbour.txt");
