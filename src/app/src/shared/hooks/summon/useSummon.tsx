@@ -1,9 +1,10 @@
-import axios, { AxiosInstance, AxiosRequestConfig, RawAxiosRequestHeaders } from 'axios';
+import axios, { AxiosInstance, AxiosRequestConfig } from 'axios';
 import { isEmpty } from 'lodash';
 import React from 'react';
 import { toast } from 'react-toastify';
 
 import { ILifecycleToasts, SummonContext } from '.';
+import { applyAuthorization } from './applyAuthorization';
 
 export const defaultEnvelope = (x: any) => ({ data: { records: x } });
 let getToken = (): string | null | undefined => {
@@ -56,7 +57,7 @@ export const useSummon = ({
     });
 
     summon.interceptors.request.use((config) => {
-      (config.headers! as RawAxiosRequestHeaders).Authorization = `Bearer ${getToken()}`;
+      applyAuthorization(config.headers, getToken());
       if (selector !== undefined) {
         const storedValue = selector(state);
 
