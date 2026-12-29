@@ -9,6 +9,7 @@ using TNO.Ches;
 using TNO.Ches.Configuration;
 using TNO.Core.Exceptions;
 using TNO.Core.Extensions;
+using TNO.Core.Processes;
 using TNO.Core.Storage;
 using TNO.Entities;
 using TNO.Kafka;
@@ -276,17 +277,29 @@ public class AutoClipperManager : ServiceManager<AutoClipperOptions>
     }
 
     /// <summary>
-    /// Get local temp directory
+    /// The path of a new temporary directory for one clip request, under the 'temp' folder of the volume.
+    /// The directory is created when the first file is written to it and removed when the request ends.
     /// </summary>
     /// <returns></returns>
-    private string GetTempDirectory()
+    private string GetJobDirectory()
     {
-        var tempPath = Path.Join(this.Options.VolumePath, "temp".MakeRelativePath());
-        if (!Directory.Exists(tempPath))
+        return Path.Join(this.Options.VolumePath, "temp", Guid.NewGuid().ToString("N"));
+    }
+
+    /// <summary>
+    /// Remove the temporary directory of a clip request and every file in it.
+    /// </summary>
+    /// <param name="jobDirectory"></param>
+    private void RemoveJobDirectory(string jobDirectory)
+    {
+        try
         {
-            Directory.CreateDirectory(tempPath);
+            if (Directory.Exists(jobDirectory)) Directory.Delete(jobDirectory, true);
         }
-        return tempPath;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this.Logger.LogWarning(ex, "Failed to remove the temporary directory {Path}", jobDirectory);
+        }
     }
 
     /// <summary>
@@ -308,12 +321,13 @@ public class AutoClipperManager : ServiceManager<AutoClipperOptions>
     /// Download S3 files
     /// </summary>
     /// <param name="s3Path"></param>
+    /// <param name="jobDirectory">The temporary directory of the clip request.</param>
     /// <returns></returns>
-    private async Task<string> DownloadS3File(string? s3Path)
+    private async Task<string> DownloadS3File(string? s3Path, string jobDirectory)
     {
         if (!string.IsNullOrEmpty(s3Path))
         {
-            var tempDir = GetTempDirectory();
+            var tempDir = Directory.CreateDirectory(jobDirectory).FullName;
             var s3FileStream = await _s3StorageService.DownloadFromS3Async(s3Path);
             if (s3FileStream != null)
             {
@@ -365,12 +379,44 @@ public class AutoClipperManager : ServiceManager<AutoClipperOptions>
     /// <exception cref="ArgumentException"></exception>
     private async Task ProcessClipRequestAsync(ClipRequestModel request, ContentModel content)
     {
+        var jobDirectory = GetJobDirectory();
+        try
+        {
+            await ProcessClipRequestAsync(request, content, jobDirectory);
+        }
+        finally
+        {
+            RemoveJobDirectory(jobDirectory);
+        }
+    }
+
+    /// <summary>
+    /// Make a request to generate a transcription for the specified 'content', keeping downloaded files in 'jobDirectory'.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <param name="content"></param>
+    /// <param name="jobDirectory">The temporary directory of this request.</param>
+    /// <returns></returns>
+    private async Task ProcessClipRequestAsync(ClipRequestModel request, ContentModel content, string jobDirectory)
+    {
         var requestContentId = request.ContentId;
         this.Logger.LogInformation("Auto clipper request received.  Content ID: {Id}", requestContentId);
 
         var contentFile = content.FileReferences.FirstOrDefault();
         var relativePath = contentFile?.Path;
-        var clipSourcePath = !string.IsNullOrWhiteSpace(relativePath) ? Path.Join(this.Options.VolumePath, relativePath.MakeRelativePath()) : string.Empty;
+        var clipSourcePath = string.Empty;
+        if (!string.IsNullOrWhiteSpace(relativePath))
+        {
+            try
+            {
+                clipSourcePath = MediaFilePlan.Resolve(this.Options.VolumePath, relativePath);
+            }
+            catch (ArgumentException ex)
+            {
+                // Files are read only from under the volume; a reference that does not resolve there is treated as a missing file.
+                this.Logger.LogError(ex, "File reference does not resolve under the volume. Content ID: {Id}, Path: {Path}", requestContentId, relativePath);
+            }
+        }
         var isSyncedToS3 = contentFile?.IsSyncedToS3 == true;
         var downloadedFile = string.Empty;
         var generatedClipFiles = new List<string>();
@@ -380,7 +426,7 @@ public class AutoClipperManager : ServiceManager<AutoClipperOptions>
             clipSourcePath = contentFile?.S3Path ?? string.Empty;
             if (!string.IsNullOrWhiteSpace(contentFile?.S3Path))
             {
-                downloadedFile = await DownloadS3File(contentFile.S3Path);
+                downloadedFile = await DownloadS3File(contentFile.S3Path, jobDirectory);
                 if (!string.IsNullOrWhiteSpace(downloadedFile))
                 {
                     clipSourcePath = downloadedFile;
@@ -493,7 +539,7 @@ public class AutoClipperManager : ServiceManager<AutoClipperOptions>
                     continue;
                 }
 
-                var clipPath = await CreateClipFileAsync(clipSourcePath, $"autoclip_{requestContentId}", normalized.Start, normalized.End);
+                var clipPath = await CreateClipFileAsync(this.Options, clipSourcePath, $"autoclip_{requestContentId}", normalized.Start, normalized.End, _cancelToken?.Token ?? CancellationToken.None);
                 generatedClipFiles.Add(clipPath);
 
                 await CreateClipContentAsync(content, normalized, clipTranscript, clipPath, clipIndex);
@@ -532,33 +578,29 @@ public class AutoClipperManager : ServiceManager<AutoClipperOptions>
         return [.. segments.Where(s => s.End > start && s.Start < end)];
     }
 
-    private static async Task<string> CreateClipFileAsync(string srcFile, string outputPrefix, TimeSpan start, TimeSpan end)
+    /// <summary>
+    /// Copy the part of 'srcFile' from 'start' to 'end' into a new clip beside it, with ffmpeg.
+    /// </summary>
+    /// <param name="options">The ffmpeg executable and the time limit for one clip.</param>
+    /// <param name="srcFile">Absolute path to the source file.</param>
+    /// <param name="outputPrefix">The start of the clip's file name.</param>
+    /// <param name="start"></param>
+    /// <param name="end"></param>
+    /// <param name="cancellationToken"></param>
+    /// <returns>The path of the clip.</returns>
+    /// <exception cref="InvalidOperationException">ffmpeg failed.</exception>
+    /// <exception cref="TimeoutException">ffmpeg did not finish within 'ClipTimeoutMinutes'; it was stopped.</exception>
+    internal static async Task<string> CreateClipFileAsync(AutoClipperOptions options, string srcFile, string outputPrefix, TimeSpan start, TimeSpan end, CancellationToken cancellationToken = default)
     {
         var directory = Path.GetDirectoryName(srcFile) ?? Path.GetTempPath();
         var ext = Path.GetExtension(srcFile);
         var clipName = $"{outputPrefix}_{Guid.NewGuid():N}{ext}";
         var clipPath = Path.Combine(directory, clipName);
         var duration = Math.Max(1, (end - start).TotalSeconds);
-        var process = new System.Diagnostics.Process();
-        process.StartInfo.Verb = "clip";
-        if (OperatingSystem.IsWindows())
-        {
-            process.StartInfo.FileName = "cmd";
-            process.StartInfo.Arguments = $"/c ffmpeg -y -ss {start.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)} -i \"{srcFile}\" -t {duration.ToString("0.###", CultureInfo.InvariantCulture)} -c copy \"{clipPath}\"";
-        }
-        else
-        {
-            process.StartInfo.FileName = "/bin/sh";
-            process.StartInfo.Arguments = $"-c \"ffmpeg -y -ss {start.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture)} -i '{srcFile}' -t {duration.ToString("0.###", CultureInfo.InvariantCulture)} -c copy '{clipPath}' 2>&1\"";
-        }
-        process.StartInfo.UseShellExecute = false;
-        process.StartInfo.RedirectStandardOutput = true;
-        process.StartInfo.CreateNoWindow = true;
-        process.Start();
-        var output = await process.StandardOutput.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        if (process.ExitCode != 0)
-            throw new InvalidOperationException($"ffmpeg failed to create clip: {output}");
+        var arguments = FfmpegArguments.AutoClip(srcFile, start.TotalSeconds, duration, clipPath);
+        var result = await ProcessRunner.RunAsync(options.FFmpegPath, arguments, new ProcessRunOptions { Timeout = options.GetClipTimeout() }, cancellationToken);
+        if (result.ExitCode != 0)
+            throw new InvalidOperationException($"ffmpeg failed to create clip: {result.StandardError}");
         return clipPath;
     }
 
