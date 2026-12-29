@@ -9,6 +9,7 @@ using TNO.API.Areas.Services.Models.ContentReference;
 using TNO.API.Areas.Services.Models.Ingest;
 using TNO.Core.Exceptions;
 using TNO.Core.Extensions;
+using TNO.Core.Storage;
 using TNO.Entities;
 using TNO.Kafka.Models;
 using TNO.Models.Extensions;
@@ -80,7 +81,7 @@ public class ImageAction : IngestAction<ImageOptions>
         if (String.IsNullOrWhiteSpace(remotePath)) throw new ConfigurationException($"Ingest '{manager.Ingest.Name}' source connection is missing a 'path'.");
 
         // The ingest configuration may have a different path than the root connection path.
-        remotePath = remotePath.CombineWith(manager.Ingest.GetConfigurationValue("path")?.MakeRelativePath() ?? "");
+        remotePath = CombineRemotePath(manager.Ingest, remotePath, manager.Ingest.GetConfigurationValue("path"));
         AuthenticationMethod? authMethod;
         if (!String.IsNullOrWhiteSpace(password))
         {
@@ -131,6 +132,13 @@ public class ImageAction : IngestAction<ImageOptions>
             var outputPath = GetOutputPath(manager.Ingest);
             foreach (var file in files)
             {
+                // Remote file names are joined to the remote and local directories, so each must stay below them.
+                if (!StoragePath.IsSafeRelative(file.Name))
+                {
+                    this.Logger.LogWarning("Skipping remote file with a name that is not a relative path.  Ingest: {name}", manager.Ingest.Name);
+                    continue;
+                }
+
                 // Downloading the file can result in multiple Image Services performing the same task.
                 // However, we need to unzip the images before creating a content reference.
                 var filePath = await DownloadFileAsync(client, manager.Ingest, remotePath.CombineWith(file.Name), deleteOriginal);
@@ -152,7 +160,7 @@ public class ImageAction : IngestAction<ImageOptions>
                 localFiles = localFiles.Where(path => match.Match(path).Success).ToArray();
                 foreach (var filename in localFiles)
                 {
-                    var fullPath = Path.Join(outputPath, filename);
+                    var fullPath = StoragePath.Resolve(outputPath, filename);
                     var newReference = CreateContentReference(manager.Ingest, fullPath);
                     var reference = await this.FindContentReferenceAsync(manager.Ingest.Source?.Code, newReference.Uid);
                     if (reference == null)
@@ -216,12 +224,22 @@ public class ImageAction : IngestAction<ImageOptions>
     /// <param name="outputPath"></param>
     /// <param name="deleteZip"></param>
     /// <returns></returns>
-    private void UnzipFile(string path, string outputPath, bool deleteZip = false)
+    internal void UnzipFile(string path, string outputPath, bool deleteZip = false)
     {
         using var archive = ZipFile.OpenRead(path);
         foreach (var entry in archive.Entries)
         {
-            var localPath = outputPath.CombineWith(entry.FullName);
+            // Each entry is written below the output directory; an entry that resolves outside it is skipped.
+            string localPath;
+            try
+            {
+                localPath = StoragePath.Resolve(outputPath, entry.FullName);
+            }
+            catch (ArgumentException)
+            {
+                this.Logger.LogWarning("Skipping archive entry that resolves outside the output directory.  Archive: {archive}", Path.GetFileName(path));
+                continue;
+            }
             if (!File.Exists(localPath))
                 entry.ExtractToFile(localPath);
         }
@@ -238,12 +256,41 @@ public class ImageAction : IngestAction<ImageOptions>
     /// </summary>
     /// <param name="ingest"></param>
     /// <returns></returns>
-    protected string GetOutputPath(IngestModel ingest)
+    protected internal string GetOutputPath(IngestModel ingest)
     {
         // TODO: Handle different destination connections.
-        return this.Options.VolumePath.CombineWith(
-            ingest.DestinationConnection?.GetConfigurationValue("path")?.MakeRelativePath() ?? "",
-            $"{ingest.Source?.Code}/{GetDateTimeForTimeZone(ingest):yyyy-MM-dd}/");
+        return StoragePath.Resolve(this.Options.VolumePath, GetDestinationPath(ingest));
+    }
+
+    /// <summary>
+    /// Get the destination path relative to the volume, from the destination connection's configured path, the source code and the date.
+    /// </summary>
+    /// <param name="ingest"></param>
+    /// <returns></returns>
+    /// <exception cref="ConfigurationException">The path is not a relative path below the volume.</exception>
+    internal string GetDestinationPath(IngestModel ingest)
+    {
+        var path = (ingest.DestinationConnection?.GetConfigurationValue("path")?.MakeRelativePath() ?? "")
+            .CombineWith($"{ingest.Source?.Code}/{GetDateTimeForTimeZone(ingest):yyyy-MM-dd}/");
+        if (!StoragePath.IsSafeRelative(path))
+            throw new ConfigurationException($"Ingest '{ingest.Name}' destination path must be a relative path.");
+        return path;
+    }
+
+    /// <summary>
+    /// Join the ingest's configured sub-path to the remote connection path.
+    /// </summary>
+    /// <param name="ingest"></param>
+    /// <param name="rootPath">The source connection path.</param>
+    /// <param name="subPath">The ingest's configured path.</param>
+    /// <returns></returns>
+    /// <exception cref="ConfigurationException">The sub-path is not a relative path below the connection path.</exception>
+    internal static string CombineRemotePath(IngestModel ingest, string rootPath, string? subPath)
+    {
+        var path = subPath?.MakeRelativePath() ?? "";
+        if (path.Length > 0 && !StoragePath.IsSafeRelative(path))
+            throw new ConfigurationException($"Ingest '{ingest.Name}' 'path' must be a relative path.");
+        return rootPath.CombineWith(path);
     }
 
     /// <summary>
@@ -254,8 +301,7 @@ public class ImageAction : IngestAction<ImageOptions>
     protected string GetInputPath(IngestModel ingest)
     {
         var currentDate = GetDateTimeForTimeZone(ingest);
-        return (ingest.SourceConnection?.GetConfigurationValue("path") ?? "").CombineWith(
-                ingest.GetConfigurationValue("path")?.MakeRelativePath() ?? "",
+        return CombineRemotePath(ingest, ingest.SourceConnection?.GetConfigurationValue("path") ?? "", ingest.GetConfigurationValue("path")).CombineWith(
                 currentDate.Year.ToString(),
                 currentDate.Month.ToString("00"),
                 currentDate.Day.ToString("00"));
@@ -300,7 +346,7 @@ public class ImageAction : IngestAction<ImageOptions>
         // TODO: Eventually handle different destination data locations based on config.
         var outputPath = GetOutputPath(ingest);
         var fileName = Path.GetFileName(pathToFile);
-        var outputFile = outputPath.CombineWith(fileName);
+        var outputFile = StoragePath.Resolve(outputPath, fileName);
 
         if (!File.Exists(outputFile))
         {
@@ -399,8 +445,7 @@ public class ImageAction : IngestAction<ImageOptions>
             ingest.GetConfigurationValue<bool>("publish"))
         {
             StreamUrl = ingest.GetConfigurationValue("url"),
-            FilePath = (ingest.DestinationConnection?.GetConfigurationValue("path")?.MakeRelativePath() ?? "")
-                .CombineWith($"{ingest.Source?.Code}/{GetDateTimeForTimeZone(ingest):yyyy-MM-dd}/", fileName),
+            FilePath = GetDestinationPath(ingest).CombineWith(fileName),
             Language = ingest.GetConfigurationValue("language")
         };
         return content;
