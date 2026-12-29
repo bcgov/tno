@@ -2,7 +2,7 @@
 
 ## Runtime Requirements
 
-- Node: `26.x` with npm for `src/app/` (`src/app/.nvmrc`); `src/charts-api` stays on Node 18 with Yarn 3
+- Node: `26.x` with npm for `src/app/` (`src/app/.nvmrc`); `src/charts-api` also uses Node 26 with npm
 - .NET: `net10.0` projects across API/services/libs
 - Bash: scripts under `src/tools/scripts/**` and build helpers
 - Python: utility scripts only (keep dependencies minimal)
@@ -52,9 +52,9 @@
 
 ## Node (src/charts-api)
 
-- Keep Chart API in TypeScript and compile via `yarn build`.
-- Runtime entry is compiled output (`node build/server.js`).
-- Use existing scripts: `yarn start:watch`, `yarn build`, `yarn lint`.
+- Keep Chart API in TypeScript and compile via `npm run build` (Node 26, npm).
+- Runtime entry is compiled output (`node build/dist/server.js`).
+- Use existing scripts: `npm run start:dev`, `npm run build`, `npm run lint`, `npm run check`, `npm run typecheck`, `npm test`.
 
 ## Formatting Baseline
 
