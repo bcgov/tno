@@ -15,7 +15,22 @@ public sealed class ProcessRunnerTest : IDisposable
 {
     #region Variables
     private const string Shell = "/bin/sh";
-    private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(20);
+
+    /// <summary>
+    /// How long a test waits for something a busy host may take a while to do: a script reaching the line
+    /// that records its process ids, a stopped process leaving the process table. Nothing waits this long when it works.
+    /// </summary>
+    private static readonly TimeSpan WaitLimit = TimeSpan.FromMinutes(2);
+
+    /// <summary>
+    /// The first timeout the timeout test tries. It is doubled until the script has recorded its process ids before it passes.
+    /// </summary>
+    private static readonly TimeSpan FirstTimeout = TimeSpan.FromSeconds(2);
+
+    /// <summary>
+    /// How long the scripts' child sleeps, in seconds: longer than every wait in these tests, so it only ends by being stopped.
+    /// </summary>
+    private const int ChildSleepSeconds = 900;
     private readonly string _folder;
     private readonly List<int> _processIds = [];
     #endregion
@@ -158,15 +173,17 @@ public sealed class ProcessRunnerTest : IDisposable
     [Fact]
     public async Task Run_OverTheStandardOutputLimit_StopsTheProgram()
     {
+        // The script records its process id before it writes anything, so the id is there when the limit is reached.
+        var pidFile = PidFile("endless");
         var script = Script("endless.sh", $"""
-            echo "$$" > '{PidFile}.tmp'; mv '{PidFile}.tmp' '{PidFile}'
+            echo "$$" > '{pidFile}.tmp'; mv '{pidFile}.tmp' '{pidFile}'
             while :; do echo 0123456789; done
             """);
 
         var run = () => ProcessRunner.RunAsync(Shell, [script], new ProcessRunOptions { MaxStdoutBytes = 4096 }, TestContext.Current.CancellationToken);
 
         (await run.Should().ThrowExactlyAsync<InvalidOperationException>()).WithMessage("*4096 bytes*");
-        var processIds = await ReadProcessIdsAsync();
+        var processIds = await ReadProcessIdsAsync(pidFile);
         processIds.Should().HaveCount(1);
         await ShouldHaveStoppedAsync(processIds);
     }
@@ -174,12 +191,22 @@ public sealed class ProcessRunnerTest : IDisposable
     [Fact]
     public async Task Run_PastItsTimeout_StopsTheProgramAndItsChild()
     {
-        var script = Script("sleep.sh", SleepingParentAndChild);
+        // The timeout counts from the start of the program, and how long the script takes to start its child and
+        // record the two process ids depends on the host. Every run must end with the timeout; when a run was stopped
+        // before the script had recorded its ids, the next one gets twice as long. The run that recorded them is checked.
+        int[] processIds = [];
+        for (var timeout = FirstTimeout; processIds.Length == 0; timeout *= 2)
+        {
+            timeout.Should().BeLessThanOrEqualTo(WaitLimit, "the script records its process ids long before the longest timeout tried");
+            var pidFile = PidFile($"timeout-{timeout.TotalMilliseconds:0}");
+            var script = Script($"sleep-{timeout.TotalMilliseconds:0}.sh", SleepingParentAndChild(pidFile));
 
-        var run = () => ProcessRunner.RunAsync(Shell, [script], new ProcessRunOptions { Timeout = TimeSpan.FromSeconds(3) }, TestContext.Current.CancellationToken);
+            var run = () => ProcessRunner.RunAsync(Shell, [script], new ProcessRunOptions { Timeout = timeout }, TestContext.Current.CancellationToken);
 
-        await run.Should().ThrowExactlyAsync<TimeoutException>();
-        var processIds = await ReadProcessIdsAsync();
+            await run.Should().ThrowExactlyAsync<TimeoutException>();
+            if (File.Exists(pidFile)) processIds = await ReadProcessIdsAsync(pidFile);
+        }
+
         processIds.Should().HaveCount(2);
         await ShouldHaveStoppedAsync(processIds);
     }
@@ -187,11 +214,13 @@ public sealed class ProcessRunnerTest : IDisposable
     [Fact]
     public async Task Run_WhenCancelled_StopsTheProgramAndItsChild()
     {
-        var script = Script("sleep.sh", SleepingParentAndChild);
+        var pidFile = PidFile("cancel");
+        var script = Script("sleep.sh", SleepingParentAndChild(pidFile));
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
+        // The run has no timeout, so it is cancelled only once the script has started its child and recorded both ids.
         var run = ProcessRunner.RunAsync(Shell, [script], new ProcessRunOptions(), cancel.Token);
-        var processIds = await ReadProcessIdsAsync();
+        var processIds = await ReadProcessIdsAsync(pidFile);
         processIds.Should().HaveCount(2);
         processIds.Should().OnlyContain(processId => IsRunning(processId));
         cancel.Cancel();
@@ -204,11 +233,14 @@ public sealed class ProcessRunnerTest : IDisposable
     [Fact]
     public async Task Run_WhenCancelledWithTheFirstOverload_StopsTheProgramAndItsChild()
     {
-        var script = Script("sleep.sh", SleepingParentAndChild);
+        var pidFile = PidFile("cancel");
+        var script = Script("sleep.sh", SleepingParentAndChild(pidFile));
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
         var run = ProcessRunner.RunAsync(Shell, [script], cancellationToken: cancel.Token);
-        var processIds = await ReadProcessIdsAsync();
+        var processIds = await ReadProcessIdsAsync(pidFile);
+        processIds.Should().HaveCount(2);
+        processIds.Should().OnlyContain(processId => IsRunning(processId));
         cancel.Cancel();
 
         var wait = () => run;
@@ -266,14 +298,18 @@ public sealed class ProcessRunnerTest : IDisposable
     #endregion
 
     #region Helpers
-    private string PidFile => Path.Combine(_folder, "pids");
+    /// <summary>
+    /// The file a script records its process ids in. Each run of a script has its own.
+    /// </summary>
+    private string PidFile(string name) => Path.Combine(_folder, $"{name}.pids");
 
     /// <summary>
     /// A script that starts a child, records both process ids and waits for the child.
+    /// The file appears under its name only when it is complete.
     /// </summary>
-    private string SleepingParentAndChild => $"""
-        sleep 120 &
-        echo "$$ $!" > '{PidFile}.tmp'; mv '{PidFile}.tmp' '{PidFile}'
+    private static string SleepingParentAndChild(string pidFile) => $"""
+        sleep {ChildSleepSeconds} &
+        echo "$$ $!" > '{pidFile}.tmp'; mv '{pidFile}.tmp' '{pidFile}'
         wait
         """;
 
@@ -287,21 +323,22 @@ public sealed class ProcessRunnerTest : IDisposable
     /// <summary>
     /// Read the process ids the script recorded, waiting until it has written them.
     /// </summary>
-    private async Task<int[]> ReadProcessIdsAsync()
+    private async Task<int[]> ReadProcessIdsAsync(string pidFile)
     {
         var watch = Stopwatch.StartNew();
-        while (!File.Exists(PidFile))
+        while (!File.Exists(pidFile))
         {
-            if (watch.Elapsed > WaitLimit) Assert.Fail("The script did not record its process ids.");
+            if (watch.Elapsed > WaitLimit) Assert.Fail($"The script did not record its process ids within {WaitLimit}.");
             await Task.Delay(25, TestContext.Current.CancellationToken);
         }
-        var processIds = File.ReadAllText(PidFile).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(int.Parse).ToArray();
+        var processIds = File.ReadAllText(pidFile).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(int.Parse).ToArray();
         _processIds.AddRange(processIds);
         return processIds;
     }
 
     /// <summary>
-    /// The program itself has exited when the runner returns; a process it started ends a moment after it is stopped.
+    /// The program itself has exited when the runner returns; a process it started ends a moment after it is stopped,
+    /// and on a busy host that moment can be seconds.
     /// </summary>
     private static async Task ShouldHaveStoppedAsync(int[] processIds)
     {
