@@ -28,6 +28,19 @@ permissions:
   security-events: write
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.x
+
+      - name: Test API
+        run: dotnet test src/tests/api/TNO.Test.API.csproj --configuration Release
+
   pipeline:
     uses: ./.github/workflows/_reusable-dotnet-cicd.yml
     with:
