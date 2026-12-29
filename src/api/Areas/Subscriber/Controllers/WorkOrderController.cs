@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Mime;
 using System.Text.Json;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -39,7 +38,6 @@ public class WorkOrderController : ControllerBase
     private readonly IWorkOrderHelper _workOrderHelper;
     private readonly IWorkOrderService _workOrderService;
     private readonly ISettingService _settingService;
-    private readonly IUserService _userService;
     private readonly IImpersonationHelper _impersonate;
     private readonly TNO.Kafka.IKafkaMessenger _kafkaProducer;
     private readonly KafkaOptions _kafkaOptions;
@@ -55,7 +53,6 @@ public class WorkOrderController : ControllerBase
     /// <param name="workOrderService"></param>
     /// <param name="workOrderHelper"></param>
     /// <param name="settingService"></param>
-    /// <param name="userService"></param>
     /// <param name="impersonateHelper"></param>
     /// <param name="kafkaProducer"></param>
     /// <param name="kafkaOptions"></param>
@@ -66,7 +63,6 @@ public class WorkOrderController : ControllerBase
         IWorkOrderService workOrderService,
         IWorkOrderHelper workOrderHelper,
         ISettingService settingService,
-        IUserService userService,
         IImpersonationHelper impersonateHelper,
         TNO.Kafka.IKafkaMessenger kafkaProducer,
         IOptions<KafkaOptions> kafkaOptions,
@@ -77,7 +73,6 @@ public class WorkOrderController : ControllerBase
         _workOrderService = workOrderService;
         _workOrderHelper = workOrderHelper;
         _settingService = settingService;
-        _userService = userService;
         _impersonate = impersonateHelper;
         _kafkaProducer = kafkaProducer;
         _kafkaOptions = kafkaOptions.Value;
@@ -108,21 +103,29 @@ public class WorkOrderController : ControllerBase
 
     /// <summary>
     /// Request a transcript for the content for the specified 'contentId'.
+    /// The current user must be signed in, and private content can only be requested by its owner.
     /// Publish message to kafka to request a transcription.
     /// </summary>
     /// <param name="contentId"></param>
     /// <returns></returns>
+    /// <exception cref="NotAuthorizedException">The content is private and the current user does not own it.</exception>
     [HttpPost("transcribe/{contentId}")]
     [Produces(MediaTypeNames.Application.Json)]
     [ProducesResponseType(typeof(WorkOrderModel), (int)HttpStatusCode.OK)]
-    [ProducesResponseType((int)HttpStatusCode.NoContent)]
+    [ProducesResponseType(typeof(WorkOrderModel), (int)HttpStatusCode.AlreadyReported)]
     [ProducesResponseType(typeof(ErrorResponseModel), (int)HttpStatusCode.BadRequest)]
+    [ProducesResponseType((int)HttpStatusCode.NotFound)]
     [SwaggerOperation(Tags = new[] { "WorkOrder" })]
     public async Task<IActionResult> RequestTranscriptionAsync(long contentId)
     {
         var user = _impersonate.GetCurrentUser();
 
-        var content = _contentService.FindById(contentId, true) ?? throw new NoContentException();
+        var content = _contentService.FindById(contentId, true);
+        if (content == null) return NotFound();
+
+        // Private content belongs to its owner, only the owner can request a transcript for it.
+        if (content.IsPrivate && content.OwnerId != user.Id) throw new NotAuthorizedException("Not authorized to request a transcript for this content");
+
         if (content.Source?.DisableTranscribe == true) return BadRequest("Cannot request transcription");
         if (content.IsApproved || content.ContentType != Entities.ContentType.AudioVideo || !content.FileReferences.Any())
         {
@@ -161,64 +164,6 @@ public class WorkOrderController : ControllerBase
                 };
             else
                 return new JsonResult(new WorkOrderModel(workOrder, content, _serializerOptions));
-        }
-    }
-
-    /// <summary>
-    /// Request a transcript for the content for the specified 'contentId'.
-    /// Publish message to kafka to request a transcription.
-    /// </summary>
-    /// <param name="contentId"></param>
-    /// <param name="uid"></param>
-    /// <returns></returns>
-    [AllowAnonymous]
-    [HttpGet("transcribe/{contentId}")]
-    [Produces(MediaTypeNames.Application.Json)]
-    [ProducesResponseType((int)HttpStatusCode.OK)]
-    [ProducesResponseType((int)HttpStatusCode.NoContent)]
-    [ProducesResponseType(typeof(ErrorResponseModel), (int)HttpStatusCode.BadRequest)]
-    [SwaggerOperation(Tags = new[] { "WorkOrder" })]
-    public async Task<IActionResult> RequestAnonymousTranscriptionAsync(long contentId, int uid)
-    {
-        var user = _userService.FindById(uid) ?? throw new NotAuthorizedException("User is missing");
-        var content = _contentService.FindById(contentId, true) ?? throw new NoContentException();
-        if (content.Source?.DisableTranscribe == true) return BadRequest("Cannot request transcription");
-        if (content.IsApproved || content.ContentType != Entities.ContentType.AudioVideo || !content.FileReferences.Any())
-        {
-            // The transcript has already been approved, or this request is invalid, do not allow new requests.
-            var result = new
-            {
-                StatusCode = HttpStatusCode.OK,
-                TranscriptionStatus = "Approved",
-            };
-            return new JsonResult(result);
-        }
-        else
-        {
-            // If there is already a request it will return the existing one, or it will create a new request.
-            var workOrder = await _workOrderHelper.RequestTranscriptionAsync(contentId, user);
-
-            // Send email to requestor to confirm we have receive their request for a transcript.
-            var settingValue = _settingService.FindByName(_apiOptions.TranscriptRequestConfirmationKey)?.Value ?? "";
-            if ((workOrder.Status == WorkOrderStatus.Submitted || workOrder.Status == WorkOrderStatus.InProgress) &&
-                int.TryParse(settingValue, out int notificationId))
-            {
-                var request = new TNO.Kafka.Models.NotificationRequestModel(TNO.Kafka.Models.NotificationDestination.NotificationService, new { })
-                {
-                    NotificationId = notificationId,
-                    ContentId = contentId,
-                    RequestorId = user.Id,
-                    To = !String.IsNullOrWhiteSpace(user.PreferredEmail) ? user.PreferredEmail : user.Email,
-                };
-                await _kafkaProducer.SendMessageAsync(_kafkaOptions.NotificationTopic, request);
-            }
-
-            var result = new
-            {
-                StatusCode = HttpStatusCode.OK,
-                TranscriptionStatus = "Requested",
-            };
-            return new JsonResult(result);
         }
     }
     #endregion
