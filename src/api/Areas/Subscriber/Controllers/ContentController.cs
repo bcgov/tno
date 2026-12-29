@@ -215,7 +215,7 @@ public class ContentController : ControllerBase
     {
         if (!IsAnonymousDownloadFileType(path))
         {
-            _logger.LogDebug("Anonymous download refused for file type: {path}", path);
+            _logger.LogDebug("Anonymous download refused for the file type.");
             return NotFound();
         }
 
@@ -225,7 +225,7 @@ public class ContentController : ControllerBase
         // The file type is checked again on the resolved path, which is the file that is opened.
         if (safePath == null || !IsAnonymousDownloadFileType(safePath) || !safePath.FileExists())
         {
-            _logger.LogDebug("Anonymous download requested a file that is not available: {path}", path);
+            _logger.LogDebug("Anonymous download requested a file that is not available.");
             return NotFound();
         }
 
@@ -256,7 +256,7 @@ public class ContentController : ControllerBase
         var safePath = StoragePath.IsSafeRelative(path) ? ResolveUploadPath(path) : null;
         if (safePath == null)
         {
-            _logger.LogDebug("Stream requested a path that is not within the upload directory: {path}", path);
+            _logger.LogDebug("Stream requested a path that is not within the upload directory.");
             return NotFound();
         }
 
