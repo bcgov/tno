@@ -293,7 +293,7 @@ class SetupChartsKey(unittest.TestCase):
         scripts.mkdir(parents=True)
         for name in ('variables.sh', 'gen-env-files.sh'):
             shutil.copy(ROOT / 'src/tools/scripts' / name, scripts)
-        text = (ROOT / 'src/tools/scripts/gen-env-files.sh').read_text()
+        text = (ROOT / 'src/tools/scripts/gen-env-files.sh').read_text(encoding='utf-8')
         self.targets = sorted({line.split('>> ./', 1)[1].split()[0]
                                for line in text.splitlines() if '>> ./' in line})
         for target in self.targets:
@@ -304,11 +304,11 @@ class SetupChartsKey(unittest.TestCase):
 
     def write(self, path, text):
         (self.root / path).parent.mkdir(parents=True, exist_ok=True)
-        (self.root / path).write_text(text)
+        (self.root / path).write_text(text, encoding='utf-8', newline='\n')
 
     def setup(self):
-        result = subprocess.run(['bash', 'src/tools/scripts/gen-env-files.sh'], cwd=self.root,
-                                input='', capture_output=True, text=True)
+        result = subprocess.run([os.environ.get('DO_TEST_BASH', 'bash'), 'src/tools/scripts/gen-env-files.sh'],
+                                cwd=self.root, input='', capture_output=True, text=True, encoding='utf-8')
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
@@ -319,7 +319,7 @@ class SetupChartsKey(unittest.TestCase):
     def keys(self):
         values = []
         for path, key in self.FILES.items():
-            lines = [l for l in (self.root / path).read_text().splitlines() if l.startswith(key + '=')]
+            lines = [l for l in (self.root / path).read_text(encoding='utf-8').splitlines() if l.startswith(key + '=')]
             self.assertEqual(len(lines), 1, path)
             values.append(lines[0].split('=', 1)[1])
         return values
@@ -339,9 +339,9 @@ class SetupChartsKey(unittest.TestCase):
         self.assertEqual(len(set(values)), 1)
         self.assertGreaterEqual(len(values[0]), 32)
         for path, key in self.FILES.items():
-            expected = before[path].decode()
+            expected = before[path].decode('utf-8')
             expected += '' if expected.endswith('\n') else '\n'
-            self.assertEqual(after[path].decode(), expected + key + '=' + values[0] + '\n', path)
+            self.assertEqual(after[path].decode('utf-8'), expected + key + '=' + values[0] + '\n', path)
         self.setup()
         self.assertEqual(self.snapshot(), after)
 
