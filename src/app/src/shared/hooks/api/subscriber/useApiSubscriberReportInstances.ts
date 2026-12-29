@@ -70,9 +70,9 @@ export const useApiSubscriberReportInstances = (
       const url = `/subscriber/report/instances/${id}/view?regenerate=${regenerate}`;
       if (!linkGrant) return api.post<never, AxiosResponse<IReportResultModel>, any>(url);
 
-      // The shared instance adds the session token to every request, including an empty or
-      // expired one. This request carries only the headers named here, so the header with the
-      // link token travels with this one request and a missing session sends no Authorization.
+      // This request is sent outside the shared instance and carries only the headers named here,
+      // so the header with the link token travels with this one request and no other. The session
+      // token is added only when there is one.
       const headers: RawAxiosRequestHeaders = { [LinkGrantHeader]: linkGrant.token };
       if (linkGrant.accessToken) headers.Authorization = `Bearer ${linkGrant.accessToken}`;
       return axios.post<never, AxiosResponse<IReportResultModel>, any>(url, undefined, {

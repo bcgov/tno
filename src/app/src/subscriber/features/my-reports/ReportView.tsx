@@ -44,11 +44,14 @@ export const ReportView: React.FC<IReportViewProps> = ({ regenerate = false }) =
   }, [reportId]);
 
   // The token of an emailed report link is in the fragment. It is read from the browser's address
-  // once, at first render: the router took its location before the sign-on check put the fragment
+  // once for each instance: the router took its location before the sign-on check put the fragment
   // back, so the router's location can still hold the sign-on callback. The token is passed to the
   // one request that views the instance, and the address bar is left as it is.
-  const [linkToken] = React.useState(() =>
-    isInstance() ? getLinkToken(window.location.hash) : undefined,
+  const linkToken = React.useMemo(
+    () => (id && isInstance() ? getLinkToken(window.location.hash) : undefined),
+    // Only the instance id decides when the token is read again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [id],
   );
 
   return (
