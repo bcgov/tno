@@ -135,9 +135,12 @@ public class LiveSession : IAsyncDisposable
         byte[] pcm;
         try
         {
-            pcm = await ProcessRunner.RunAsync(_options.FFmpegPath,
+            var result = await ProcessRunner.RunAsync(_options.FFmpegPath,
                 new[] { "-hide_banner", "-loglevel", "error", "-f", "mpegts", "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1" },
-                segment);
+                new ProcessRunOptions { Timeout = _options.GetSegmentDecodeTimeout(), Input = segment });
+            if (result.ExitCode != 0)
+                throw new InvalidOperationException($"{_options.FFmpegPath} exited with {result.ExitCode}: {result.StandardError.Trim()}");
+            pcm = result.StandardOutput;
         }
         catch (Exception ex)
         {
@@ -327,8 +330,11 @@ public class LiveSession : IAsyncDisposable
         }
         try
         {
-            await ProcessRunner.RunAsync(_options.FFmpegPath,
-                new[] { "-hide_banner", "-loglevel", "error", "-y", "-fflags", "+genpts+igndts", "-i", joined, "-vn", "-ac", "1", "-c:a", "aac", "-b:a", "64k", output });
+            var result = await ProcessRunner.RunAsync(_options.FFmpegPath,
+                new[] { "-hide_banner", "-loglevel", "error", "-y", "-fflags", "+genpts+igndts", "-i", joined, "-vn", "-ac", "1", "-c:a", "aac", "-b:a", "64k", output },
+                new ProcessRunOptions { Timeout = _options.GetRecordingTimeout() });
+            if (result.ExitCode != 0)
+                throw new InvalidOperationException($"{_options.FFmpegPath} exited with {result.ExitCode}: {result.StandardError.Trim()}");
             return output;
         }
         catch (Exception ex)

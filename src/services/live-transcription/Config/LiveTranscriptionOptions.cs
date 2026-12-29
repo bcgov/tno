@@ -92,5 +92,47 @@ public class LiveTranscriptionOptions : ServiceOptions
     /// get/set - The ffprobe executable.
     /// </summary>
     public string FFprobePath { get; set; } = "ffprobe";
+
+    /// <summary>
+    /// get/set - The longest time ffmpeg may take to decode one audio segment, in seconds. A value below 1 uses the default.
+    /// </summary>
+    public int SegmentDecodeTimeoutSeconds { get; set; } = DefaultSegmentDecodeTimeoutSeconds;
+
+    /// <summary>
+    /// get/set - The longest time ffmpeg may take to build the recording of an event, in minutes. A value below 1 uses the default.
+    /// </summary>
+    public int RecordingTimeoutMinutes { get; set; } = DefaultRecordingTimeoutMinutes;
+    #endregion
+
+    #region Constants
+    /// <summary>
+    /// The default for 'SegmentDecodeTimeoutSeconds'.
+    /// </summary>
+    public const int DefaultSegmentDecodeTimeoutSeconds = 120;
+
+    /// <summary>
+    /// The default for 'RecordingTimeoutMinutes'.
+    /// </summary>
+    public const int DefaultRecordingTimeoutMinutes = 60;
+    #endregion
+
+    #region Methods
+    /// <summary>
+    /// The time limit for decoding one audio segment.
+    /// </summary>
+    /// <returns></returns>
+    public TimeSpan GetSegmentDecodeTimeout()
+    {
+        return TimeSpan.FromSeconds(SegmentDecodeTimeoutSeconds < 1 ? DefaultSegmentDecodeTimeoutSeconds : SegmentDecodeTimeoutSeconds);
+    }
+
+    /// <summary>
+    /// The time limit for building the recording of an event.
+    /// </summary>
+    /// <returns></returns>
+    public TimeSpan GetRecordingTimeout()
+    {
+        return TimeSpan.FromMinutes(RecordingTimeoutMinutes < 1 ? DefaultRecordingTimeoutMinutes : RecordingTimeoutMinutes);
+    }
     #endregion
 }
