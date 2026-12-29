@@ -15,6 +15,7 @@ using TNO.API.Models;
 using TNO.API.Models.SignalR;
 using TNO.Core.Exceptions;
 using TNO.Core.Extensions;
+using TNO.Core.Html;
 using TNO.Core.Storage;
 using TNO.DAL.Config;
 using TNO.DAL.Extensions;
@@ -277,6 +278,8 @@ public class ContentController : ControllerBase
     /// <summary>
     /// Add the new content to the database.
     /// Content is added without files: a request that includes file references is answered with 400.
+    /// The body and summary, and the body and summary of each version, are saved as the rich text policy returns them.
+    /// The headline and byline are saved as given.
     /// </summary>
     /// <param name="model"></param>
     /// <returns></returns>
@@ -294,6 +297,14 @@ public class ContentController : ControllerBase
         // Always make the user who created the content the owner.
         var user = _impersonate.GetCurrentUser();
         var newContent = (Entities.Content)model;
+        newContent.Body = HtmlPolicy.SanitizeRichText(newContent.Body);
+        newContent.Summary = HtmlPolicy.SanitizeRichText(newContent.Summary);
+        foreach (var version in newContent.Versions?.Values ?? Enumerable.Empty<Entities.Models.ContentVersion>())
+        {
+            if (version == null) continue;
+            version.Body = HtmlPolicy.SanitizeRichText(version.Body);
+            version.Summary = HtmlPolicy.SanitizeRichText(version.Summary);
+        }
         newContent.OwnerId = user.Id;
         newContent.PostedOn = DateTime.UtcNow;
         _contentService.RequestIndex(newContent, requestorId: user.Id);
@@ -305,6 +316,8 @@ public class ContentController : ControllerBase
     /// <summary>
     /// Update content for the specified 'id'.
     /// Only allow users to update their own content, or to add/update their own version of the content.
+    /// The body and summary, and the body and summary of each version, are saved as the rich text policy returns them.
+    /// The headline and byline are saved as given.
     /// </summary>
     /// <param name="model"></param>
     /// <returns></returns>
@@ -317,6 +330,15 @@ public class ContentController : ControllerBase
     {
         var user = _impersonate.GetCurrentUser();
         var content = _contentService.FindById(model.Id) ?? throw new NoContentException("Content does not exist");
+
+        model.Body = HtmlPolicy.SanitizeRichText(model.Body);
+        model.Summary = HtmlPolicy.SanitizeRichText(model.Summary);
+        foreach (var version in model.Versions?.Values ?? Enumerable.Empty<Entities.Models.ContentVersion>())
+        {
+            if (version == null) continue;
+            version.Body = HtmlPolicy.SanitizeRichText(version.Body);
+            version.Summary = HtmlPolicy.SanitizeRichText(version.Summary);
+        }
 
         if (content.OwnerId == user.Id)
         {
