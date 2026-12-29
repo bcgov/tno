@@ -39,7 +39,7 @@
     "lint:fix": "oxlint --fix src",
     "format": "prettier --write src vitest.config.mts",
     "check": "prettier --check src vitest.config.mts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:unit": "vitest run --exclude \"**/*.render.test.ts\""
   }
