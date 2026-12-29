@@ -25670,51 +25670,6 @@
                   "response": []
                 },
                 {
-                  "name": "GET /subscriber/work/orders/transcribe/{contentId}",
-                  "request": {
-                    "method": "GET",
-                    "header": [
-                      {
-                        "key": "api-version",
-                        "value": "1.0",
-                        "description": "The requested API version",
-                        "disabled": false
-                      }
-                    ],
-                    "url": {
-                      "raw": "{{scheme}}://{{host}}:{{port}}{{root-path}}/subscriber/work/orders/transcribe/:contentId",
-                      "protocol": "{{scheme}}",
-                      "host": [
-                        "{{host}}"
-                      ],
-                      "port": "{{port}}",
-                      "path": [
-                        "{{root-path}}",
-                        "subscriber",
-                        "work",
-                        "orders",
-                        "transcribe",
-                        ":contentId"
-                      ],
-                      "variable": [
-                        {
-                          "key": "contentId",
-                          "value": "1"
-                        }
-                      ],
-                      "query": [
-                        {
-                          "key": "uid",
-                          "value": "1",
-                          "disabled": true
-                        }
-                      ]
-                    },
-                    "description": "Request a transcript for the content for the specified 'contentId'.\nPublish message to kafka to request a transcription.\n\nGenerated from the current API OpenAPI definition. Replace example IDs and body values before sending. This request may change application data."
-                  },
-                  "response": []
-                },
-                {
                   "name": "POST /subscriber/work/orders/transcribe/{contentId}",
                   "request": {
                     "method": "POST",
@@ -25780,370 +25735,7 @@
             "auth": {
               "type": "noauth"
             },
-            "description": "Charts API route from src/charts-api/src/routes.ts. Uses the separate charts-port (default 40014), without the .NET API /api prefix."
-          },
-          "response": []
-        },
-        {
-          "name": "POST /data",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{scheme}}://{{host}}:{{charts-port}}/data",
-              "protocol": "{{scheme}}",
-              "host": [
-                "{{host}}"
-              ],
-              "port": "{{charts-port}}",
-              "path": [
-                "data"
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            },
-            "description": "Charts API route from src/charts-api/src/routes.ts. Uses the separate charts-port (default 40014), without the .NET API /api prefix.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"labels\": [\n    \"Example\"\n  ],\n  \"datasets\": [\n    {\n      \"label\": \"Example\",\n      \"data\": [\n        1\n      ],\n      \"backgroundColor\": [\n        \"#336699\"\n      ]\n    }\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "GET /graph",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{scheme}}://{{host}}:{{charts-port}}/graph?width=600&height=400&type=bar&data=eyJsYWJlbHMiOiBbIkV4YW1wbGUiXSwgImRhdGFzZXRzIjogW3sibGFiZWwiOiAiRXhhbXBsZSIsICJkYXRhIjogWzFdLCAiYmFja2dyb3VuZENvbG9yIjogWyIjMzM2Njk5Il19XX0=",
-              "protocol": "{{scheme}}",
-              "host": [
-                "{{host}}"
-              ],
-              "port": "{{charts-port}}",
-              "path": [
-                "graph"
-              ],
-              "query": [
-                {
-                  "key": "width",
-                  "value": "600"
-                },
-                {
-                  "key": "height",
-                  "value": "400"
-                },
-                {
-                  "key": "type",
-                  "value": "bar"
-                },
-                {
-                  "key": "data",
-                  "value": "eyJsYWJlbHMiOiBbIkV4YW1wbGUiXSwgImRhdGFzZXRzIjogW3sibGFiZWwiOiAiRXhhbXBsZSIsICJkYXRhIjogWzFdLCAiYmFja2dyb3VuZENvbG9yIjogWyIjMzM2Njk5Il19XX0="
-                }
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            },
-            "description": "Charts API route from src/charts-api/src/routes.ts. Uses the separate charts-port (default 40014), without the .NET API /api prefix."
-          },
-          "response": []
-        },
-        {
-          "name": "GET /graph/:type",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{scheme}}://{{host}}:{{charts-port}}/graph/:type?width=600&height=400&data=eyJsYWJlbHMiOiBbIkV4YW1wbGUiXSwgImRhdGFzZXRzIjogW3sibGFiZWwiOiAiRXhhbXBsZSIsICJkYXRhIjogWzFdLCAiYmFja2dyb3VuZENvbG9yIjogWyIjMzM2Njk5Il19XX0=",
-              "protocol": "{{scheme}}",
-              "host": [
-                "{{host}}"
-              ],
-              "port": "{{charts-port}}",
-              "path": [
-                "graph",
-                ":type"
-              ],
-              "variable": [
-                {
-                  "key": "type",
-                  "value": "bar"
-                }
-              ],
-              "query": [
-                {
-                  "key": "width",
-                  "value": "600"
-                },
-                {
-                  "key": "height",
-                  "value": "400"
-                },
-                {
-                  "key": "data",
-                  "value": "eyJsYWJlbHMiOiBbIkV4YW1wbGUiXSwgImRhdGFzZXRzIjogW3sibGFiZWwiOiAiRXhhbXBsZSIsICJkYXRhIjogWzFdLCAiYmFja2dyb3VuZENvbG9yIjogWyIjMzM2Njk5Il19XX0="
-                }
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            },
-            "description": "Charts API route from src/charts-api/src/routes.ts. Uses the separate charts-port (default 40014), without the .NET API /api prefix."
-          },
-          "response": []
-        },
-        {
-          "name": "POST /graph",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{scheme}}://{{host}}:{{charts-port}}/graph?width=600&height=400&type=bar",
-              "protocol": "{{scheme}}",
-              "host": [
-                "{{host}}"
-              ],
-              "port": "{{charts-port}}",
-              "path": [
-                "graph"
-              ],
-              "query": [
-                {
-                  "key": "width",
-                  "value": "600"
-                },
-                {
-                  "key": "height",
-                  "value": "400"
-                },
-                {
-                  "key": "type",
-                  "value": "bar"
-                }
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            },
-            "description": "Charts API route from src/charts-api/src/routes.ts. Uses the separate charts-port (default 40014), without the .NET API /api prefix.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"labels\": [\n    \"Example\"\n  ],\n  \"datasets\": [\n    {\n      \"label\": \"Example\",\n      \"data\": [\n        1\n      ],\n      \"backgroundColor\": [\n        \"#336699\"\n      ]\n    }\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "POST /graph/:type",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{scheme}}://{{host}}:{{charts-port}}/graph/:type?width=600&height=400",
-              "protocol": "{{scheme}}",
-              "host": [
-                "{{host}}"
-              ],
-              "port": "{{charts-port}}",
-              "path": [
-                "graph",
-                ":type"
-              ],
-              "variable": [
-                {
-                  "key": "type",
-                  "value": "bar"
-                }
-              ],
-              "query": [
-                {
-                  "key": "width",
-                  "value": "600"
-                },
-                {
-                  "key": "height",
-                  "value": "400"
-                }
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            },
-            "description": "Charts API route from src/charts-api/src/routes.ts. Uses the separate charts-port (default 40014), without the .NET API /api prefix.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"labels\": [\n    \"Example\"\n  ],\n  \"datasets\": [\n    {\n      \"label\": \"Example\",\n      \"data\": [\n        1\n      ],\n      \"backgroundColor\": [\n        \"#336699\"\n      ]\n    }\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "GET /base64",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{scheme}}://{{host}}:{{charts-port}}/base64?width=600&height=400&type=bar&data=eyJsYWJlbHMiOiBbIkV4YW1wbGUiXSwgImRhdGFzZXRzIjogW3sibGFiZWwiOiAiRXhhbXBsZSIsICJkYXRhIjogWzFdLCAiYmFja2dyb3VuZENvbG9yIjogWyIjMzM2Njk5Il19XX0=",
-              "protocol": "{{scheme}}",
-              "host": [
-                "{{host}}"
-              ],
-              "port": "{{charts-port}}",
-              "path": [
-                "base64"
-              ],
-              "query": [
-                {
-                  "key": "width",
-                  "value": "600"
-                },
-                {
-                  "key": "height",
-                  "value": "400"
-                },
-                {
-                  "key": "type",
-                  "value": "bar"
-                },
-                {
-                  "key": "data",
-                  "value": "eyJsYWJlbHMiOiBbIkV4YW1wbGUiXSwgImRhdGFzZXRzIjogW3sibGFiZWwiOiAiRXhhbXBsZSIsICJkYXRhIjogWzFdLCAiYmFja2dyb3VuZENvbG9yIjogWyIjMzM2Njk5Il19XX0="
-                }
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            },
-            "description": "Charts API route from src/charts-api/src/routes.ts. Uses the separate charts-port (default 40014), without the .NET API /api prefix."
-          },
-          "response": []
-        },
-        {
-          "name": "GET /base64/:type",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": {
-              "raw": "{{scheme}}://{{host}}:{{charts-port}}/base64/:type?width=600&height=400&data=eyJsYWJlbHMiOiBbIkV4YW1wbGUiXSwgImRhdGFzZXRzIjogW3sibGFiZWwiOiAiRXhhbXBsZSIsICJkYXRhIjogWzFdLCAiYmFja2dyb3VuZENvbG9yIjogWyIjMzM2Njk5Il19XX0=",
-              "protocol": "{{scheme}}",
-              "host": [
-                "{{host}}"
-              ],
-              "port": "{{charts-port}}",
-              "path": [
-                "base64",
-                ":type"
-              ],
-              "variable": [
-                {
-                  "key": "type",
-                  "value": "bar"
-                }
-              ],
-              "query": [
-                {
-                  "key": "width",
-                  "value": "600"
-                },
-                {
-                  "key": "height",
-                  "value": "400"
-                },
-                {
-                  "key": "data",
-                  "value": "eyJsYWJlbHMiOiBbIkV4YW1wbGUiXSwgImRhdGFzZXRzIjogW3sibGFiZWwiOiAiRXhhbXBsZSIsICJkYXRhIjogWzFdLCAiYmFja2dyb3VuZENvbG9yIjogWyIjMzM2Njk5Il19XX0="
-                }
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            },
-            "description": "Charts API route from src/charts-api/src/routes.ts. Uses the separate charts-port (default 40014), without the .NET API /api prefix."
-          },
-          "response": []
-        },
-        {
-          "name": "POST /base64",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{scheme}}://{{host}}:{{charts-port}}/base64?width=600&height=400&type=bar",
-              "protocol": "{{scheme}}",
-              "host": [
-                "{{host}}"
-              ],
-              "port": "{{charts-port}}",
-              "path": [
-                "base64"
-              ],
-              "query": [
-                {
-                  "key": "width",
-                  "value": "600"
-                },
-                {
-                  "key": "height",
-                  "value": "400"
-                },
-                {
-                  "key": "type",
-                  "value": "bar"
-                }
-              ]
-            },
-            "auth": {
-              "type": "noauth"
-            },
-            "description": "Charts API route from src/charts-api/src/routes.ts. Uses the separate charts-port (default 40014), without the .NET API /api prefix.",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"labels\": [\n    \"Example\"\n  ],\n  \"datasets\": [\n    {\n      \"label\": \"Example\",\n      \"data\": [\n        1\n      ],\n      \"backgroundColor\": [\n        \"#336699\"\n      ]\n    }\n  ]\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
+            "description": "Charts service route. Uses the separate charts-port (default 40014), without the .NET API /api prefix."
           },
           "response": []
         },
@@ -26155,6 +25747,10 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "X-Charts-Key",
+                "value": "{{charts-key}}"
               }
             ],
             "url": {
@@ -26188,7 +25784,7 @@
             "auth": {
               "type": "noauth"
             },
-            "description": "Charts API route from src/charts-api/src/routes.ts. Uses the separate charts-port (default 40014), without the .NET API /api prefix.",
+            "description": "Charts service route. Uses the separate charts-port (default 40014), without the .NET API /api prefix. Requires the X-Charts-Key header; set the charts-key variable to CHARTS_API_KEY from src/charts-api/.env.",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"labels\": [\n    \"Example\"\n  ],\n  \"datasets\": [\n    {\n      \"label\": \"Example\",\n      \"data\": [\n        1\n      ],\n      \"backgroundColor\": [\n        \"#336699\"\n      ]\n    }\n  ]\n}",
@@ -29146,6 +28742,11 @@
     {
       "key": "charts-port",
       "value": "40014",
+      "type": "string"
+    },
+    {
+      "key": "charts-key",
+      "value": "",
       "type": "string"
     },
     {

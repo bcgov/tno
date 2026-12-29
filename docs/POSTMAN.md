@@ -4,7 +4,7 @@ Import [TNO.postman_collection.json](../src/api/TNO.postman_collection.json) int
 Postman using **Import**, then select the file. The collection contains API requests
 and an `auth` folder for requesting Keycloak tokens. The `api` folder contains
 590 operations from the current .NET API definition, grouped by area and resource.
-The `charts` folder covers the ten routes in `src/charts-api/src/routes.ts`.
+The `charts` folder covers the two charts service routes, `GET /health` and `POST /base64/:type`.
 Other folders contain separate integration utilities; they are not part of the
 .NET API and may require their own services and credentials.
 
@@ -34,6 +34,7 @@ overrides if they differ.
 | `port` | `40010` |
 | `root-path` | `/api` |
 | `charts-port` | `40014` |
+| `charts-key` | `CHARTS_API_KEY` from `src/charts-api/.env` |
 | `access-token` | Leave empty; the token request populates this |
 
 To use the nginx gateway instead of the API directly, set `port` to `40080` and
@@ -94,8 +95,9 @@ multipart boundary. Some controllers read filters directly from `Request.Query`,
 which OpenAPI does not describe; consult the controller for those additional filters.
 
 Charts use the same `scheme` and `host`, with `charts-port` and no `/api` prefix.
-Start with **charts → GET /health**. Graph/base64 requests include synthetic chart
-data; GET requests encode the data in the `data` query parameter.
+Start with **charts → GET /health**. **POST /base64/:type** sends synthetic chart data
+and the `X-Charts-Key` header with `{{charts-key}}`; the service answers without it only
+`/health`.
 
 When the token expires, send `token: service-account` again to replace `access-token`.
 For shared environments, use that environment's API and Keycloak addresses, client,
@@ -136,7 +138,7 @@ Install the CLI once; reuse the installed tool on subsequent refreshes. The expo
 loads application configuration, so use your local environment. The script retains
 one unversioned `/api` route for each operation, omits duplicate version aliases, and
 preserves the collection variables, authorization and other folders. Update charts
-requests separately when `src/charts-api/src/routes.ts` changes. `--check` reports
+requests separately when the charts service routes change. `--check` reports
 drift without rewriting the file.
 
 For automated .NET tests and coverage, see [src/tests/README.md](../src/tests/README.md).
