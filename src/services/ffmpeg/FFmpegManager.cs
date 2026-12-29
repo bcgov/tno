@@ -270,6 +270,12 @@ public class FFmpegManager : ServiceManager<FFmpegOptions>
             }
             catch (ArgumentException ex)
             {
+                // A content has one failed work order for a reference that does not resolve, however many messages arrive for it.
+                if (workOrders.Any(wo => wo.WorkType == WorkOrderType.FFmpeg && wo.Status == WorkOrderStatus.Failed && wo.Note == UnresolvedReferenceNote))
+                {
+                    this.Logger.LogDebug("File reference does not resolve under the volume and already has a failed work order. Content ID: {Id}, Path: {path}", request.ContentId, fileRef.Path);
+                    return;
+                }
                 this.Logger.LogError("File reference does not resolve under the volume. Content ID: {Id}, Path: {path}, Details: {details}", request.ContentId, fileRef.Path, ex.Message);
                 await AddWorkOrderAsync(request, content, WorkOrderStatus.Failed, UnresolvedReferenceNote);
                 return;

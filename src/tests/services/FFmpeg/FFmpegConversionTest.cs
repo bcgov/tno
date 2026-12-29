@@ -73,7 +73,8 @@ public sealed class FFmpegConversionTest : IDisposable
             };
             this.Api.Setup(a => a.OpenClient.Client).Returns(_http);
             this.Api.Setup(a => a.FindContentByIdAsync(ContentId, It.IsAny<bool>())).ReturnsAsync(() => this.Content);
-            this.Api.Setup(a => a.FindWorkOrderForContentIdAsync(ContentId)).ReturnsAsync([]);
+            // The API returns the work orders added so far.
+            this.Api.Setup(a => a.FindWorkOrderForContentIdAsync(ContentId)).ReturnsAsync(() => this.AddedWorkOrders.ToArray());
             this.Api.Setup(a => a.AddWorkOrderAsync(It.IsAny<WorkOrderModel>()))
                 .ReturnsAsync((WorkOrderModel workOrder) =>
                 {
@@ -153,6 +154,23 @@ public sealed class FFmpegConversionTest : IDisposable
         harness.Api.Verify(a => a.UpdateFileAsync(It.IsAny<ContentModel>(), It.IsAny<bool>(), It.IsAny<int?>()), Times.Never);
         harness.Listener.Verify(l => l.Commit(It.IsAny<ConsumeResult<string, IndexRequestModel>>()), Times.Once);
         Assert.Equal(0, harness.Manager.State.Failures);
+    }
+
+    [Fact]
+    public async Task OutsideRoot_TwoMessages_AddOneWorkOrder()
+    {
+        CreateFile(Path.Combine(_folder, "outside.mov"));
+        using var harness = new Harness(_volume, StandIn(0), "../outside.mov");
+
+        await harness.Manager.Handle(Harness.Message());
+        await harness.Manager.Handle(Harness.Message());
+
+        Assert.Empty(RecordedRuns());
+        var workOrder = Assert.Single(harness.AddedWorkOrders);
+        Assert.Equal(WorkOrderStatus.Failed, workOrder.Status);
+        Assert.Equal(FFmpegManager.UnresolvedReferenceNote, workOrder.Note);
+        harness.Api.Verify(a => a.AddWorkOrderAsync(It.IsAny<WorkOrderModel>()), Times.Once);
+        harness.Listener.Verify(l => l.Commit(It.IsAny<ConsumeResult<string, IndexRequestModel>>()), Times.Exactly(2));
     }
 
     [Fact]
