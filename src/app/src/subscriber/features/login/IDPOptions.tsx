@@ -2,6 +2,7 @@ import { Col, Row, Show, useKeycloakWrapper } from '@/shared';
 import { Button } from '@/subscriber/components/button';
 
 import { Copyright } from './Copyright';
+import { isLocalAuthority } from './isLocalAuthority';
 
 export interface IIDPOptionsProps {
   /** Place below IDP button options */
@@ -12,10 +13,7 @@ export interface IIDPOptionsProps {
 
 export const IDPOptions: React.FC<IIDPOptionsProps> = ({ login, children }) => {
   const keycloak = useKeycloakWrapper();
-  const authority = keycloak.instance.authServerUrl?.replace(/\/$/, '') ?? window.location.href;
-  const isLocal =
-    new URL(authority).host.startsWith('localhost') ||
-    new URL(authority).host.startsWith('host.docker.internal');
+  const isLocal = isLocalAuthority(keycloak.instance.authServerUrl);
   return (
     <Row className="containing-row">
       <div className="containing-box">
