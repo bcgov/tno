@@ -1,10 +1,11 @@
 import React from 'react';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { toast } from 'react-toastify';
 
 import { useReports } from '@/subscriber/store/hooks';
 
 import { ReportInstanceView } from './ReportInstanceView';
+import { getLinkToken } from './utils';
 
 export interface IReportViewProps {
   // Whether to regenerate the report instance.
@@ -14,6 +15,9 @@ export interface IReportViewProps {
 export const ReportView: React.FC<IReportViewProps> = ({ regenerate = false }) => {
   const [, { generateReport }] = useReports();
   const { id } = useParams();
+  // The token of an emailed report link is in the fragment. It is passed to the one request that
+  // views the instance, and the address bar is left as it is.
+  const { hash } = useLocation();
 
   const reportId = parseInt(id ?? '');
   const isInstance = () => {
@@ -42,5 +46,9 @@ export const ReportView: React.FC<IReportViewProps> = ({ regenerate = false }) =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportId]);
 
-  return <ReportInstanceView instanceId={instanceId} regenerate={regenerate} />;
+  const linkToken = isInstance() ? getLinkToken(hash) : undefined;
+
+  return (
+    <ReportInstanceView instanceId={instanceId} regenerate={regenerate} linkToken={linkToken} />
+  );
 };

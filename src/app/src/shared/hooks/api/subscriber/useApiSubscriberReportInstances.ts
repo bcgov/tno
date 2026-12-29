@@ -1,4 +1,4 @@
-import { AxiosResponse } from 'axios';
+import axios, { AxiosResponse, RawAxiosRequestHeaders } from 'axios';
 import React from 'react';
 
 import {
@@ -10,6 +10,17 @@ import {
   useDownload,
 } from '../..';
 import { toQueryString } from '../../../utils';
+
+/** The request header that carries the token of an emailed report link. */
+export const LinkGrantHeader = 'X-Link-Grant';
+
+/** The link token of an emailed report link, sent with the request to view the report. */
+export interface IReportLinkGrantRequest {
+  /** The token from the link. */
+  token: string;
+  /** A current access token of the signed-in user, or undefined when nobody is signed in. */
+  accessToken?: string;
+}
 
 /**
  * Common hook to make requests to the API.
@@ -51,10 +62,23 @@ export const useApiSubscriberReportInstances = (
         { data: instance },
       );
     },
-    viewReportInstance: (id: number, regenerate: boolean = false) => {
-      return api.post<never, AxiosResponse<IReportResultModel>, any>(
-        `/subscriber/report/instances/${id}/view?regenerate=${regenerate}`,
-      );
+    viewReportInstance: (
+      id: number,
+      regenerate: boolean = false,
+      linkGrant?: IReportLinkGrantRequest,
+    ) => {
+      const url = `/subscriber/report/instances/${id}/view?regenerate=${regenerate}`;
+      if (!linkGrant) return api.post<never, AxiosResponse<IReportResultModel>, any>(url);
+
+      // The shared instance adds the session token to every request, including an empty or
+      // expired one. This request carries only the headers named here, so the header with the
+      // link token travels with this one request and a missing session sends no Authorization.
+      const headers: RawAxiosRequestHeaders = { [LinkGrantHeader]: linkGrant.token };
+      if (linkGrant.accessToken) headers.Authorization = `Bearer ${linkGrant.accessToken}`;
+      return axios.post<never, AxiosResponse<IReportResultModel>, any>(url, undefined, {
+        baseURL: api.defaults.baseURL,
+        headers,
+      });
     },
     exportReport: (id: number, reportName: string, groupBy?: string) => {
       return download({
