@@ -1,4 +1,6 @@
-namespace TNO.API.Helpers;
+using System.Diagnostics.CodeAnalysis;
+
+namespace TNO.Core.Storage;
 
 /// <summary>
 /// Resolves storage paths inside a configured local directory before accessing the filesystem.
@@ -44,5 +46,28 @@ public static class StoragePath
             name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             throw new ArgumentException("A filename must be a single path component.", nameof(name));
         return name;
+    }
+
+    /// <summary>
+    /// Determine whether a path that is not on the local filesystem (an SFTP path, an S3 key) is relative and stays below the location it is joined to.
+    /// The rule is the same on every platform: '/' and '\' both separate segments.
+    /// The check is made before the file is opened and is not atomic; storage volumes must not be writable by untrusted parties.
+    /// </summary>
+    /// <param name="path">The path or key to check.</param>
+    /// <returns>True when the path is not empty, is not rooted, has no '..' segment and has no control characters.</returns>
+    public static bool IsSafeRelative([NotNullWhen(true)] string? path)
+    {
+        if (String.IsNullOrEmpty(path)) return false;
+        if (path[0] is '/' or '\\') return false;
+        if (path.Length > 1 && path[1] == ':' && Char.IsAsciiLetter(path[0])) return false;
+        foreach (var character in path)
+        {
+            if (Char.IsControl(character)) return false;
+        }
+        foreach (var segment in path.Split('/', '\\'))
+        {
+            if (segment == "..") return false;
+        }
+        return true;
     }
 }

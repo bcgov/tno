@@ -3,17 +3,21 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
 using TNO.API.Areas.Editor.Controllers;
+using TNO.API.Areas.Editor.Models.Storage;
 using TNO.API.Config;
+using TNO.API.Helpers;
 using TNO.Core.Storage;
 using TNO.Core.Storage.Configuration;
 using TNO.DAL.Config;
 using TNO.DAL.Services;
-using TNO.API.Areas.Editor.Models.Storage;
-using TNO.API.Helpers;
 using Xunit;
 
 namespace TNO.Test.API;
 
+/// <summary>
+/// The editor storage models and controller keep every path under the storage root.
+/// StoragePath itself is tested in src/tests/dal/Core/StoragePathTest.cs.
+/// </summary>
 public class StoragePathTest : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("tno-storage-test-").FullName;
@@ -25,19 +29,13 @@ public class StoragePathTest : IDisposable
     [InlineData("../outside.txt")]
     [InlineData("nested/../../outside.txt")]
     [InlineData("../storage-other/outside.txt")]
-    public void TraversalCannotReadMetadata(string path)
+    public void ItemModel_OutsideRoot_IsRefused(string path)
     {
         Assert.Throws<ArgumentException>(() => new ItemModel(Root, path, true));
     }
 
     [Fact]
-    public void AbsolutePathOutsideRootIsRejected()
-    {
-        Assert.Throws<ArgumentException>(() => StoragePath.Resolve(Root, Path.Combine(_directory, "outside.txt")));
-    }
-
-    [Fact]
-    public void NormalFilesAndNewNestedPathsStayInRoot()
+    public void ItemModel_FileUnderRoot_IsDescribed()
     {
         var file = Path.Combine(Root, "news.txt");
         File.WriteAllText(file, "news");
@@ -45,31 +43,6 @@ public class StoragePathTest : IDisposable
         Assert.Equal("news.txt", model.Name);
         Assert.Equal(4, model.Size);
         Assert.False(model.IsDirectory);
-        Assert.Equal(Path.Combine(Root, "new", "nested", "news.txt"), StoragePath.Resolve(Root, "new/nested/news.txt"));
-        Assert.Equal(Root, StoragePath.Resolve(Root, ""));
-    }
-
-    [Fact]
-    public void SymbolicLinksCannotEscapeRoot()
-    {
-        var target = Path.Combine(_directory, "outside");
-        Directory.CreateDirectory(target);
-        Directory.CreateSymbolicLink(Path.Combine(Root, "link"), target);
-        Assert.Throws<ArgumentException>(() => StoragePath.Resolve(Root, "link/new.txt"));
-        File.CreateSymbolicLink(Path.Combine(Root, "dangling"), Path.Combine(target, "missing.txt"));
-        Assert.Throws<ArgumentException>(() => StoragePath.Resolve(Root, "dangling"));
-    }
-
-    [Theory]
-    [InlineData("../outside.txt")]
-    [InlineData("..\\outside.txt")]
-    [InlineData("/outside.txt")]
-    [InlineData("C:\\outside.txt")]
-    [InlineData("nested/file.txt")]
-    [InlineData("")]
-    public void UploadAndClipNamesCannotContainPaths(string name)
-    {
-        Assert.ThrowsAny<ArgumentException>(() => StoragePath.FileName(name));
     }
 
     private StorageController Controller() => new(
@@ -81,7 +54,7 @@ public class StoragePathTest : IDisposable
     [InlineData("../", "outside.txt")]
     [InlineData("", "../outside.txt")]
     [InlineData("", "..\\outside.txt")]
-    public async Task UploadRejectsTraversalBeforeCreatingAnyFile(string path, string name)
+    public async Task Upload_OutsideRoot_IsRefusedBeforeAnyFileIsCreated(string path, string name)
     {
         using var stream = new MemoryStream([1, 2, 3]);
         var file = new FormFile(stream, 0, stream.Length, "file", name);
@@ -90,7 +63,7 @@ public class StoragePathTest : IDisposable
     }
 
     [Fact]
-    public async Task UploadCreatesFileWithinNewNestedDirectory()
+    public async Task Upload_CreatesFileWithinNewNestedDirectory()
     {
         using var stream = new MemoryStream([1, 2, 3]);
         var file = new FormFile(stream, 0, stream.Length, "file", "news.txt");
@@ -99,7 +72,7 @@ public class StoragePathTest : IDisposable
     }
 
     [Fact]
-    public void MoveRejectsOutsideDestinationAndPreservesSource()
+    public void Move_OutsideRoot_IsRefusedAndTheSourceIsKept()
     {
         File.WriteAllText(Path.Combine(Root, "news.txt"), "news");
         Assert.Throws<ArgumentException>(() => Controller().Move(null, "news.txt", "../outside.txt"));
