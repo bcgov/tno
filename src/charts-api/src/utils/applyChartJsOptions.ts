@@ -1,3 +1,5 @@
+import { resolveFormatter } from './formatters';
+
 export const applyChartJsOptions = (values: any) => {
   const options = { ...values };
 
@@ -49,8 +51,8 @@ export const applyChartJsOptions = (values: any) => {
   }
 
   if (options.plugins.datalabels.formatter) {
-    // the expectation here is for a lambda type function
-    options.plugins.datalabels.formatter = eval(options.plugins.datalabels.formatter);
+    // The formatter names a function of this service; a formatter that is not set is left alone.
+    options.plugins.datalabels.formatter = resolveFormatter(options.plugins.datalabels.formatter);
   }
 
   return options;

@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import {
   CategoryScale,
   Colors,
@@ -10,7 +10,8 @@ import {
   Tooltip,
 } from 'chart.js';
 import Chart from 'chart.js/auto';
-import { getString, convertChartJsConfigToBase64String, generateBase64, sendImage } from './utils';
+import { ValidationError, generateBase64 } from './utils';
+import { maxBodyBytes } from './utils/limits';
 import { ChartTypes } from './charts';
 import ChartDataLabels from 'chartjs-plugin-datalabels';
 
@@ -29,65 +30,37 @@ Chart.register(
   Colors,
 );
 
-const routes = Router();
+const chartTypes: string[] = Object.values(ChartTypes);
+
+/**
+ * Read the chart type of a request path.
+ * @param value The `type` segment of the path.
+ * @returns The chart type.
+ * @throws ValidationError when the value is not a chart type of this service.
+ */
+const chartTypeOf = (value: string) => {
+  if (!chartTypes.includes(value)) {
+    throw new ValidationError('type', `must be one of: ${chartTypes.join(', ')}`);
+  }
+  return value as ChartTypes;
+};
+
+/** The route that is served without the caller key. */
+export const publicRoutes = Router();
 
 /** Readiness and liveness probe endpoint. */
-routes.get('/health', (req, res) => {
+publicRoutes.get('/health', (req, res) => {
   res.sendStatus(200);
 });
 
-/** Convert body to base64 string. */
-routes.post('/data', (req, res) => {
-  const base64 = convertChartJsConfigToBase64String(req.body);
-  res.send({ data: base64 });
-});
+/** The route that is served to a caller with the key. */
+export const chartRoutes = Router();
 
-/** Draw a chart on a canvas and return an image. */
-routes.get('/graph', async (req, res) => {
-  const type = (getString(req, 'type') as ChartTypes) ?? ChartTypes.bar;
-  return sendImage(type, req, res);
+/**
+ * Draw a chart on a canvas and return a base64 string. The body is the chart data as JSON; the
+ * `width`, `height` and `options` query parameters are optional.
+ */
+chartRoutes.post('/base64/:type', express.json({ limit: maxBodyBytes }), (req, res) => {
+  const type = chartTypeOf(req.params.type);
+  res.send(generateBase64(type, req));
 });
-
-/** Draw a chart on a canvas and return an image. */
-routes.get('/graph/:type', (req, res) => {
-  const type = req.params.type as ChartTypes;
-  return sendImage(type, req, res);
-});
-
-/** Draw a chart on a canvas and return an image. */
-routes.post('/graph', async (req, res) => {
-  const type = (getString(req, 'type') as ChartTypes) ?? ChartTypes.bar;
-  return sendImage(type, req, res);
-});
-
-/** Draw a chart on a canvas and return an image. */
-routes.post('/graph/:type', (req, res) => {
-  const type = req.params.type as ChartTypes;
-  return sendImage(type, req, res);
-});
-
-/** Draw a chart on a canvas and return a base64 string */
-routes.get('/base64', async (req, res) => {
-  const type = (getString(req, 'type') as ChartTypes) ?? ChartTypes.bar;
-  return res.send(generateBase64(type, req));
-});
-
-/** Draw a chart on a canvas and return a base64 string */
-routes.get('/base64/:type', (req, res) => {
-  const type = req.params.type as ChartTypes;
-  return res.send(generateBase64(type, req));
-});
-
-/** Draw a chart on a canvas and return a base64 string */
-routes.post('/base64', async (req, res) => {
-  const type = (getString(req, 'type') as ChartTypes) ?? ChartTypes.bar;
-  return res.send(generateBase64(type, req));
-});
-
-/** Draw a chart on a canvas and return a base64 string */
-routes.post('/base64/:type', (req, res) => {
-  const type = req.params.type as ChartTypes;
-  return res.send(generateBase64(type, req));
-});
-
-export default routes;
