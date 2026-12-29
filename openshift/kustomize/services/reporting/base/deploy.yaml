@@ -282,6 +282,11 @@ spec:
                 configMapKeyRef:
                   name: reporting-service
                   key: CHARTS_URL
+            - name: Charts__ApiKey
+              valueFrom:
+                secretKeyRef:
+                  name: charts-api
+                  key: API_KEY
 
           livenessProbe:
             httpGet:

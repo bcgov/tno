@@ -186,6 +186,11 @@ spec:
 
             - name: Charts__Url
               value: "http://charts-api:8080"
+            - name: Charts__ApiKey
+              valueFrom:
+                secretKeyRef:
+                  name: charts-api
+                  key: API_KEY
 
             - name: Reporting__SubscriberAppUrl
               valueFrom:

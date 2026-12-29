@@ -8,13 +8,6 @@ resources:
 
 patches:
   - target:
-      kind: Route
-      name: charts-api
-    patch: |-
-      - op: replace
-        path: /spec/host
-        value: tno-charts-api-dev.apps.silver.devops.gov.bc.ca
-  - target:
       kind: Deployment
       name: charts-api
     patch: |-
