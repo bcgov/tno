@@ -30,6 +30,12 @@
     <ProjectReference Include="..\..\services\reporting\TNO.Services.Reporting.csproj" />
     <ProjectReference Include="..\..\services\notification\TNO.Services.Notification.csproj" />
     <ProjectReference Include="..\..\services\live-transcription\TNO.Services.LiveTranscription.csproj" />
+    <ProjectReference Include="..\..\services\content\TNO.Services.Content.csproj" />
+    <ProjectReference Include="..\..\services\image\TNO.Services.Image.csproj" />
+    <ProjectReference Include="..\..\services\filemonitor\TNO.Services.FileMonitor.csproj" />
+    <ProjectReference Include="..\..\services\auto-clipper\TNO.Services.AutoClipper.csproj" />
+    <ProjectReference Include="..\..\services\ffmpeg\TNO.Services.FFmpeg.csproj" />
+    <ProjectReference Include="..\..\services\transcription\TNO.Services.Transcription.csproj" />
   </ItemGroup>
 
 </Project>

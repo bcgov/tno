@@ -28,5 +28,33 @@ public class FFmpegOptions : ServiceOptions
     /// get/set - Number of retry attempts to update content.
     /// </summary>
     public int RetryUpdateLimit { get; set; } = 6;
+
+    /// <summary>
+    /// get/set - The ffmpeg executable.
+    /// </summary>
+    public string FFmpegPath { get; set; } = "ffmpeg";
+
+    /// <summary>
+    /// get/set - The longest time ffmpeg may take to convert one file, in minutes. A value below 1 uses the default.
+    /// </summary>
+    public int ConversionTimeoutMinutes { get; set; } = DefaultConversionTimeoutMinutes;
+    #endregion
+
+    #region Constants
+    /// <summary>
+    /// The default for 'ConversionTimeoutMinutes'.
+    /// </summary>
+    public const int DefaultConversionTimeoutMinutes = 120;
+    #endregion
+
+    #region Methods
+    /// <summary>
+    /// The time limit for converting one file.
+    /// </summary>
+    /// <returns></returns>
+    public TimeSpan GetConversionTimeout()
+    {
+        return TimeSpan.FromMinutes(ConversionTimeoutMinutes < 1 ? DefaultConversionTimeoutMinutes : ConversionTimeoutMinutes);
+    }
     #endregion
 }
