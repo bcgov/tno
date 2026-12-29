@@ -27,6 +27,26 @@ public class StorageOptions
     public string[] AllowAnonymousDownloadFileTypes { get; set; } = [];
 
     /// <summary>
+    /// get/set - The FFmpeg program that creates and joins clips. When empty 'ffmpeg' is found on the path.
+    /// </summary>
+    public string FFmpegPath { get; set; } = "ffmpeg";
+
+    /// <summary>
+    /// get/set - The ffprobe program that reads the duration of a media file. When empty 'ffprobe' is found on the path.
+    /// </summary>
+    public string FFprobePath { get; set; } = "ffprobe";
+
+    /// <summary>
+    /// get/set - How long reading the duration of a media file may take, in seconds. A value below 1 uses the default.
+    /// </summary>
+    public int ProbeTimeoutSeconds { get; set; } = 60;
+
+    /// <summary>
+    /// get/set - How long creating or joining clips may take, in minutes. A value below 1 uses the default.
+    /// </summary>
+    public int ClipTimeoutMinutes { get; set; } = 15;
+
+    /// <summary>
     /// get/set - The current environment.
     /// </summary>
     public IWebHostEnvironment? Environment { get; set; }
