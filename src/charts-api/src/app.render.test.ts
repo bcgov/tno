@@ -1,10 +1,19 @@
 import { AddressInfo } from 'net';
 
+import { createCanvas } from 'canvas';
 import Chart from 'chart.js/auto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from './app';
 import { maxBodyBytes, maxDatasets, maxLabels, maxPoints } from './utils/limits';
+
+// The canvas factory is wrapped so that a test can tell whether a canvas was created.
+vi.mock('canvas', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('canvas')>();
+  return { ...actual, createCanvas: vi.fn(actual.createCanvas) };
+});
+
+const canvasFactory = vi.mocked(createCanvas);
 
 const key = 'caller-key-used-by-these-tests-only-0123456789';
 const headerName = 'X-Charts-Key';
@@ -381,12 +390,56 @@ describe('the limits of a chart request', () => {
     });
   });
 
-  it('draws a chart the options scale within the limits', async () => {
+  it('draws a chart at twice the size when the options scale it by 2 within the limits', async () => {
+    canvasFactory.mockClear();
+
     const response = await draw(`${optionsQuery({ devicePixelRatio: 2 })}&width=300&height=200`);
 
     expect(response.status).toBe(200);
     expect(pngSize(await response.text())).toEqual({ width: 600, height: 400 });
+    expect(canvasFactory).toHaveBeenCalledTimes(1);
   });
+
+  it('draws a chart that asks to be responsive at the requested size, scaled once', async () => {
+    const options = { responsive: true, devicePixelRatio: 2 };
+
+    const response = await draw(`${optionsQuery(options)}&width=600&height=400`);
+
+    expect(response.status).toBe(200);
+    expect(pngSize(await response.text())).toEqual({ width: 1200, height: 800 });
+  });
+
+  it('draws a pie chart that asks to be responsive at the requested width and height', async () => {
+    const response = await send(
+      `/base64/pie${optionsQuery({ responsive: true })}&width=4000&height=100`,
+      { body: chartData },
+    );
+
+    expect(response.status).toBe(200);
+    expect(pngSize(await response.text())).toEqual({ width: 4000, height: 100 });
+  });
+
+  it('draws the same chart whether or not the options ask for it to be responsive', async () => {
+    const size = '&width=300&height=200';
+
+    const plain = await draw(`${optionsQuery({})}${size}`);
+    const responsive = await draw(`${optionsQuery({ responsive: true })}${size}`);
+
+    expect(responsive.status).toBe(200);
+    expect(await responsive.text()).toBe(await plain.text());
+  });
+
+  it.each([[0.0001], [0.1], [2], [0], [-2], ['text'], [null], [false], [{ value: 2 }]])(
+    'draws the requested size whatever aspectRatio the options hold (%j)',
+    async (aspectRatio) => {
+      const options = { responsive: true, maintainAspectRatio: true, aspectRatio };
+
+      const response = await draw(`${optionsQuery(options)}&width=300&height=200`);
+
+      expect(response.status).toBe(200);
+      expect(pngSize(await response.text())).toEqual({ width: 300, height: 200 });
+    },
+  );
 
   it.each([
     [
@@ -408,36 +461,72 @@ describe('the limits of a chart request', () => {
       'options: the chart must be drawn on 12000000 pixels or fewer (limit maxArea)',
     ],
     [
-      'scale the chart past the largest canvas',
+      'scale the chart by a large ratio',
       { devicePixelRatio: 100 },
       '&width=600&height=400',
       'options: the chart must be drawn 4000 pixels wide or less (limit maxWidth)',
     ],
     [
-      'scale the chart and turn its plugins off',
-      { devicePixelRatio: 100, plugins: { drawnSizeLimit: false } },
+      'scale the chart by a large ratio and ask for it to be responsive',
+      { devicePixelRatio: 100, responsive: true },
       '&width=600&height=400',
       'options: the chart must be drawn 4000 pixels wide or less (limit maxWidth)',
     ],
+  ])(
+    'answers 400 before a canvas is created when the options %s',
+    async (_, options, size, error) => {
+      canvasFactory.mockClear();
+
+      const response = await draw(`${optionsQuery(options)}${size}`);
+
+      expect(await errorOf(response)).toEqual({
+        status: 400,
+        contentType: expect.stringContaining('application/json'),
+        body: { error, field: 'options' },
+      });
+      expect(canvasFactory).not.toHaveBeenCalled();
+      expect(Object.keys(Chart.instances)).toHaveLength(0);
+    },
+  );
+
+  it.each([[0], [-1], ['text'], ['2'], [true], [false], [[2]], [{ value: 2 }]])(
+    'answers 400 naming options.devicePixelRatio when it is %j',
+    async (devicePixelRatio) => {
+      canvasFactory.mockClear();
+
+      const response = await draw(optionsQuery({ devicePixelRatio }));
+
+      expect(await errorOf(response)).toEqual({
+        status: 400,
+        contentType: expect.stringContaining('application/json'),
+        body: {
+          error: 'options.devicePixelRatio: must be a number above 0',
+          field: 'options.devicePixelRatio',
+        },
+      });
+      expect(canvasFactory).not.toHaveBeenCalled();
+    },
+  );
+
+  // Chart.js rounds a scaled side to one decimal place, so the canvas can be a pixel larger than
+  // the size worked out from the request. The check made when Chart.js has sized the chart
+  // answers these.
+  it.each([
+    ['', { devicePixelRatio: 1.600384 }],
     [
-      'set a height over the limit',
-      { responsive: true, aspectRatio: 0.1 },
-      '&width=1100&height=400',
-      'options: the chart must be drawn 10000 pixels high or less (limit maxHeight)',
+      ' and the options turn its plugins off',
+      { devicePixelRatio: 1.600384, plugins: { drawnSizeLimit: false } },
     ],
-    [
-      'set a height past the largest canvas',
-      { responsive: true, maintainAspectRatio: true, aspectRatio: 0.01 },
-      '&width=600&height=400',
-      'options: the chart must be drawn 10000 pixels high or less (limit maxHeight)',
-    ],
-  ])('answers 400 when the options %s', async (_, options, size, error) => {
-    const response = await draw(`${optionsQuery(options)}${size}`);
+  ])('answers 400 when Chart.js sizes the canvas a pixel over a limit%s', async (_, options) => {
+    const response = await draw(`${optionsQuery(options)}&width=2500&height=100`);
 
     expect(await errorOf(response)).toEqual({
       status: 400,
       contentType: expect.stringContaining('application/json'),
-      body: { error, field: 'options' },
+      body: {
+        error: 'options: the chart must be drawn 4000 pixels wide or less (limit maxWidth)',
+        field: 'options',
+      },
     });
     expect(Object.keys(Chart.instances)).toHaveLength(0);
   });

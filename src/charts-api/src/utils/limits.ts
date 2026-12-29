@@ -71,9 +71,9 @@ export const checkChartSize = (width: number, height: number) => {
 };
 
 /**
- * Check the size of the canvas a chart is drawn on. The chart options can scale the canvas or
- * change its height, so this is checked again when Chart.js has sized it. A size that is not a
- * number is refused as well.
+ * Check the size of the canvas a chart is drawn on. The chart options can scale the canvas, so
+ * this is checked from the request before a canvas exists and again when Chart.js has sized it.
+ * A size that is not a number is refused as well.
  * @param width Width of the canvas in pixels.
  * @param height Height of the canvas in pixels.
  * @throws LimitError when a limit is passed.
@@ -97,6 +97,30 @@ export const checkDrawnSize = (width: number, height: number) => {
   if (!(width * height <= maxArea)) {
     throw new LimitError('maxArea', `the chart must be drawn on ${maxArea} pixels or fewer`, field);
   }
+};
+
+/** The path of the device pixel ratio in a request. */
+const ratioField = 'options.devicePixelRatio';
+
+/**
+ * Work out, from the request alone, the size of the canvas Chart.js draws a chart on, so that it
+ * can be checked before a canvas exists. The service draws every chart at the requested width and
+ * height, each scaled by `devicePixelRatio` when the options set one.
+ * @param width Requested width in pixels.
+ * @param height Requested height in pixels.
+ * @param options The Chart.js options of the request.
+ * @returns The width and height of the canvas in pixels.
+ * @throws ValidationError when `devicePixelRatio` is set and is not a number above 0.
+ */
+export const drawnSizeOf = (width: number, height: number, options: Record<string, unknown>) => {
+  const value = options.devicePixelRatio;
+  const isSet = value !== undefined && value !== null;
+  if (isSet && (typeof value !== 'number' || !Number.isFinite(value) || value <= 0)) {
+    throw new ValidationError(ratioField, 'must be a number above 0');
+  }
+  const ratio = isSet ? (value as number) : 1;
+
+  return { width: Math.floor(width * ratio), height: Math.floor(height * ratio) };
 };
 
 const isObject = (value: unknown): value is Record<string, unknown> =>

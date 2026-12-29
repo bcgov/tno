@@ -5,7 +5,7 @@ import { applyChartJsOptions } from './applyChartJsOptions';
 import { expandDatasetColors } from './colors';
 import { convertBase64ToJson, removeUnsetColors } from './data';
 import { ValidationError } from './formatters';
-import { checkChartData, checkChartSize, checkDrawnSize } from './limits';
+import { checkChartData, checkChartSize, checkDrawnSize, drawnSizeOf } from './limits';
 import { getInt, getString } from './parseQuery';
 
 /** The size of a chart, in pixels, when the request does not give one. */
@@ -16,10 +16,8 @@ const defaultHeight = 400;
 const optionsField = 'options';
 
 /**
- * Check the size Chart.js has given a chart against the limits. The chart options can scale the
- * canvas (`devicePixelRatio`) or change its height (`responsive` with `aspectRatio`). The canvas
- * keeps its size when it is asked for one it cannot have, so the size the chart is laid out for is
- * checked as well.
+ * Check the size Chart.js has given a chart against the limits. The canvas keeps its size when it
+ * is asked for one it cannot have, so the size the chart is laid out for is checked as well.
  * @param chart The chart.
  * @throws LimitError when a limit is passed.
  */
@@ -32,8 +30,8 @@ const checkSizedChart = (chart: Chart) => {
 };
 
 /**
- * Checks the size of each chart when Chart.js has sized it and before it draws: `resize` follows
- * each change of size of a responsive chart, and `afterInit` the sizing of any other.
+ * Checks the size of each chart when Chart.js has sized it and before it draws. It is the second
+ * check of the drawn size; the first is made from the request before a canvas is created.
  */
 const drawnSizeLimit: Plugin = {
   id: 'drawnSizeLimit',
@@ -66,13 +64,17 @@ const readOptions = (req: Request) => {
 };
 
 /**
- * Read the chart options of a request and keep the size check on: Chart.js turns a plugin off
- * when the options hold `false` under its id.
+ * Read the chart options of a request and fix the two that decide how the canvas is sized.
+ * The service draws every chart at the requested width and height, scaled by `devicePixelRatio`
+ * only, so `responsive` is false whatever the request holds; `aspectRatio` and
+ * `maintainAspectRatio` are then not read by Chart.js. The size check stays on: Chart.js turns a
+ * plugin off when the options hold `false` under its id.
  * @param req HTTP request.
  * @returns The Chart.js options.
  */
 const readCheckedOptions = (req: Request) => {
   const options = readOptions(req);
+  options.responsive = false;
   options.plugins[drawnSizeLimit.id] = {};
   return options;
 };
@@ -88,8 +90,9 @@ const destroyChart = (canvas: ChartCanvas) => {
 };
 
 /**
- * Generate a chart on a canvas. The request is checked against the limits before the chart is
- * drawn: the size from the `width` and `height` query parameters, and the chart data in the body.
+ * Generate a chart on a canvas. The request is checked against the limits before a canvas is
+ * created: the size from the `width` and `height` query parameters, the chart data in the body,
+ * and the requested size scaled by the `devicePixelRatio` of the options.
  * The caller destroys the canvas that is returned.
  * @param type Chart.js graph type.
  * @param req HTTP request.
@@ -103,6 +106,10 @@ export function generateCanvas(type: ChartTypes, req: Request) {
 
   const data: any = checkChartData(req.body);
   const options = readCheckedOptions(req);
+
+  // The size the options ask for is checked before a canvas is created.
+  const drawn = drawnSizeOf(width, height, options);
+  checkDrawnSize(drawn.width, drawn.height);
 
   const config = {
     type,

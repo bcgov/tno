@@ -7,6 +7,7 @@ import {
   checkChartData,
   checkChartSize,
   checkDrawnSize,
+  drawnSizeOf,
   maxArea,
   maxBodyBytes,
   maxDatasets,
@@ -131,6 +132,63 @@ describe('checkDrawnSize', () => {
   it('refuses a size that is not a number', () => {
     expectLimit(() => checkDrawnSize(Number.NaN, 400), 'maxWidth', 'options');
     expectLimit(() => checkDrawnSize(600, Number.NaN), 'maxHeight', 'options');
+  });
+});
+
+describe('drawnSizeOf', () => {
+  it('is the requested size when the options set no devicePixelRatio', () => {
+    expect(drawnSizeOf(600, 400, {})).toEqual({ width: 600, height: 400 });
+    expect(drawnSizeOf(600, 400, { devicePixelRatio: null })).toEqual({ width: 600, height: 400 });
+  });
+
+  it('scales both sides by devicePixelRatio', () => {
+    expect(drawnSizeOf(600, 400, { devicePixelRatio: 2 })).toEqual({ width: 1200, height: 800 });
+    expect(drawnSizeOf(600, 400, { devicePixelRatio: 0.5 })).toEqual({ width: 300, height: 200 });
+    expect(drawnSizeOf(600, 400, { devicePixelRatio: 100 })).toEqual({
+      width: 60_000,
+      height: 40_000,
+    });
+  });
+
+  it('rounds each scaled side down', () => {
+    expect(drawnSizeOf(333, 111, { devicePixelRatio: 1.5 })).toEqual({ width: 499, height: 166 });
+  });
+
+  it.each([
+    [{ responsive: true }],
+    [{ responsive: true, aspectRatio: 0.0001 }],
+    [{ responsive: true, maintainAspectRatio: true, aspectRatio: 2 }],
+    [{ aspectRatio: 'text' }],
+    [{ aspectRatio: 0 }],
+    [{ aspectRatio: -2 }],
+    [{ maintainAspectRatio: false }],
+  ])('does not read the other sizing options (%j)', (options) => {
+    expect(drawnSizeOf(600, 400, options)).toEqual({ width: 600, height: 400 });
+    expect(drawnSizeOf(600, 400, { ...options, devicePixelRatio: 2 })).toEqual({
+      width: 1200,
+      height: 800,
+    });
+  });
+
+  it.each([
+    ['text'],
+    ['2'],
+    [true],
+    [false],
+    [0],
+    [-1],
+    [Number.NaN],
+    [Number.POSITIVE_INFINITY],
+    [[2]],
+    [{ value: 2 }],
+  ])('refuses a devicePixelRatio of %j and names the field', (value) => {
+    const error = errorOf(() => drawnSizeOf(600, 400, { devicePixelRatio: value }));
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).field).toBe('options.devicePixelRatio');
+    expect((error as ValidationError).message).toBe(
+      'options.devicePixelRatio: must be a number above 0',
+    );
   });
 });
 
