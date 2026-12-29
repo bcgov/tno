@@ -191,6 +191,31 @@ public class EditorStoragePathTest : IDisposable
 
         _fileReferences.Verify(f => f.Attach(content, It.Is<FileInfo>(i => i.FullName == file), LocationRoot, true), Times.Once);
     }
+
+    [Fact]
+    public async Task Attach_LocationWithoutPath_AttachesFromTheWorkingDirectory()
+    {
+        var connection = new Connection("local", ConnectionType.LocalVolume) { Id = 4 };
+        _connection.Setup(c => c.GetDataLocation(4)).Returns(new DataLocation("local", connection) { Id = 4 });
+        _connection.Setup(c => c.GetConfiguration(connection)).Returns(new Dictionary<string, object>());
+        // A location without a path reads relative paths from the working directory, as it always has.
+        var folder = "tno-editor-attach-" + Guid.NewGuid().ToString("N");
+        var workingFolder = Path.Combine(Directory.GetCurrentDirectory(), folder);
+        try
+        {
+            var file = WriteFile(workingFolder, "news.mp4", [1]);
+            var controller = EditorContent(ContentWithFile(out var content));
+
+            Assert.IsType<JsonResult>(await controller.AttachFileAsync(7, 4, 1, $"{folder}/news.mp4"));
+
+            // The service is given the same root the controller checked.
+            _fileReferences.Verify(f => f.Attach(content, It.Is<FileInfo>(i => i.FullName == file), ".", true), Times.Once);
+        }
+        finally
+        {
+            Directory.Delete(workingFolder, true);
+        }
+    }
     #endregion
 
     #region Editor content: upload duration

@@ -645,15 +645,17 @@ public class ContentController : ControllerBase
         {
             var configuration = _connection.GetConfiguration(dataLocation.Connection);
             var locationPath = configuration.GetDictionaryJsonValue<string>("path") ?? "";
-
             // A location without a configured path resolves relative paths from the working directory.
-            var safePath = StoragePath.Resolve(String.IsNullOrEmpty(locationPath) ? "." : locationPath, path);
+            // The same root is checked here and passed to the file reference service.
+            var rootPath = String.IsNullOrEmpty(locationPath) ? "." : locationPath;
+
+            var safePath = StoragePath.Resolve(rootPath, path);
             if (!safePath.FileExists()) throw new NoContentException("File does not exist");
 
             var file = new FileInfo(safePath);
             // If the content has a file reference, then update it.  Otherwise, add one.
-            if (content.FileReferences.Any()) _fileReferenceService.Attach(content, file, locationPath);
-            else _fileReferenceService.Attach(new ContentFileReference(content, file), locationPath);
+            if (content.FileReferences.Any()) _fileReferenceService.Attach(content, file, rootPath);
+            else _fileReferenceService.Attach(new ContentFileReference(content, file), rootPath);
 
             if (_workOrderHelper.ShouldAutoTranscribe(content.Id)) await _workOrderHelper.RequestTranscriptionAsync(content.Id);
 
