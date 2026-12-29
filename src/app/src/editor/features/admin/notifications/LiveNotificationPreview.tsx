@@ -11,6 +11,7 @@ import {
   FieldSize,
   OptionItem,
   Row,
+  SafeHtml,
   Select,
   Text,
   TextArea,
@@ -167,14 +168,8 @@ export const LiveNotificationPreview: React.FC = () => {
             {failure.details && <pre>{failure.details}</pre>}
           </div>
         )}
-        <div
-          className="preview-subject"
-          dangerouslySetInnerHTML={{ __html: preview?.subject ?? '' }}
-        ></div>
-        <div
-          className="preview-body"
-          dangerouslySetInnerHTML={{ __html: preview?.body ?? '' }}
-        ></div>
+        <SafeHtml className="preview-subject" html={preview?.subject ?? ''} profile="document" />
+        <SafeHtml className="preview-body" html={preview?.body ?? ''} profile="document" />
       </Col>
     </>
   );

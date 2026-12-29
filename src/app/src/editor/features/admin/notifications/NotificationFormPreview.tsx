@@ -9,6 +9,7 @@ import {
   ButtonVariant,
   Col,
   Row,
+  SafeHtml,
   Text,
   type INotificationModel,
   type INotificationResultModel,
@@ -117,14 +118,8 @@ export const NotificationFormPreview: React.FC = () => {
         )}
       </Row>
       <Col className="preview-notification">
-        <div
-          className="preview-subject"
-          dangerouslySetInnerHTML={{ __html: preview?.subject ?? '' }}
-        ></div>
-        <div
-          className="preview-body"
-          dangerouslySetInnerHTML={{ __html: preview?.body ?? '' }}
-        ></div>
+        <SafeHtml className="preview-subject" html={preview?.subject ?? ''} profile="document" />
+        <SafeHtml className="preview-body" html={preview?.body ?? ''} profile="document" />
       </Col>
     </>
   );

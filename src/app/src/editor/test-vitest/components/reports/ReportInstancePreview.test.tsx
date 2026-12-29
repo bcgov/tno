@@ -17,7 +17,12 @@ vi.mock('@/editor/store/hooks/admin', () => ({
   useUsers: () => [{}, { getDistributionListById: vi.fn() }],
 }));
 vi.mock('../../../features/reports/styled', () => ({ ReportPreview: 'div' }));
-vi.mock('@/shared', () => ({
+vi.mock('@/shared', async () => ({
+  SafeHtml: (
+    await vi.importActual<typeof import('@/shared/components/safe-html')>(
+      '@/shared/components/safe-html',
+    )
+  ).SafeHtml,
   AISectionStatusName: { Generating: 'Generating' },
   MessageTargetKey: { ReportStatus: 'ReportStatus' },
   ButtonVariant: { link: 'link' },
