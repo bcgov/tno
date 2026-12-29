@@ -1180,6 +1180,18 @@ public class ApiService : IApiService
     }
 
     /// <summary>
+    /// Make a request to the API to issue a link grant for the specified report instance.
+    /// A grant lets the link in one send of the report open that instance until the grant expires.
+    /// </summary>
+    /// <param name="instanceId"></param>
+    /// <returns>The token for the link and when it expires, or null when the report instance does not exist.</returns>
+    public async Task<ReportLinkGrantModel?> AddReportLinkGrantAsync(long instanceId)
+    {
+        var url = this.Options.ApiUrl.Append($"services/report/instances/{instanceId}/link-grants");
+        return await RetryRequestAsync(async () => await this.OpenClient.PostAsync<ReportLinkGrantModel>(url));
+    }
+
+    /// <summary>
     /// Post the outcome of a test run of an AI section, so the API can hand it to the requestor.
     /// </summary>
     /// <param name="result"></param>

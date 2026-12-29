@@ -8,6 +8,7 @@ using TNO.API.Areas.Services.Models.ReportInstance;
 using TNO.API.Models;
 using TNO.API.Models.SignalR;
 using TNO.Core.Exceptions;
+using TNO.DAL.Config;
 using TNO.DAL.Services;
 using TNO.Kafka;
 using TNO.Kafka.SignalR;
@@ -326,6 +327,28 @@ public class ReportInstanceController : ControllerBase
             new KafkaHubMessage(HubEvent.SendUser, user.Username, new KafkaInvocationMessage(MessageTarget.ReportStatus, new[] { new ReportMessageModel(instance) { Message = "ai-sections" } }))
         );
         return Ok();
+    }
+
+    /// <summary>
+    /// Issue a link grant for the specified report instance, for the link in one send of the report.
+    /// The grant is valid for the configured number of days. Its token is returned here and is not stored.
+    /// </summary>
+    /// <param name="id">The report instance id.</param>
+    /// <param name="linkGrantService"></param>
+    /// <param name="linkGrantOptions"></param>
+    /// <returns>The token and when it expires (UTC), or no content when the report instance does not exist.</returns>
+    [HttpPost("{id}/link-grants")]
+    [Produces(MediaTypeNames.Application.Json)]
+    [ProducesResponseType((int)HttpStatusCode.OK)]
+    [ProducesResponseType((int)HttpStatusCode.NoContent)]
+    [SwaggerOperation(Tags = new[] { "ReportInstance" })]
+    public IActionResult AddLinkGrant(long id, [FromServices] ILinkGrantService linkGrantService, [FromServices] IOptions<LinkGrantOptions> linkGrantOptions)
+    {
+        var grant = linkGrantService.Create(id, TimeSpan.FromDays(linkGrantOptions.Value.LifetimeDays));
+        if (grant == null) return NoContent();
+
+        this.Response.Headers.CacheControl = "no-store";
+        return new JsonResult(new { grant.Token, grant.ExpiresOn });
     }
     #endregion
 }

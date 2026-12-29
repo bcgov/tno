@@ -10,6 +10,7 @@ using TNO.API.Config;
 using TNO.API.Helpers;
 using TNO.API.Models;
 using TNO.Core.Exceptions;
+using TNO.Core.Extensions;
 using TNO.DAL.Services;
 using TNO.Kafka;
 using TNO.Kafka.Models;
@@ -35,6 +36,11 @@ namespace TNO.API.Areas.Subscriber.Controllers;
 public class ReportInstanceController : ControllerBase
 {
     #region Variables
+    /// <summary>
+    /// The request header that carries the link grant of an emailed report link.
+    /// </summary>
+    public const string LinkGrantHeader = "X-Link-Grant";
+
     private readonly IReportService _reportService;
     private readonly IReportInstanceService _reportInstanceService;
     private readonly IUserService _userService;
@@ -197,32 +203,56 @@ public class ReportInstanceController : ControllerBase
     }
 
     /// <summary>
-    /// Execute the report template and generate the results for viewing the specified report instance.
+    /// Return the specified report instance for viewing.
+    /// A request that carries a current link grant for the instance in the 'X-Link-Grant' header is given the stored report without signing in.
+    /// A grant never generates a report: every other request is answered by the signed-in viewer's own rights, which belong to
+    /// the owner of the instance, a subscriber of the report, anyone when the report is public, and an administrator.
     /// </summary>
     /// <param name="id"></param>
+    /// <param name="linkGrantService"></param>
     /// <param name="regenerate"></param>
     /// <returns></returns>
+    /// <exception cref="NotAuthorizedException"></exception>
     [HttpPost("{id}/view")]
     [AllowAnonymous]
     [Produces(MediaTypeNames.Application.Json)]
     [ProducesResponseType(typeof(ReportResultModel), (int)HttpStatusCode.OK)]
     [ProducesResponseType((int)HttpStatusCode.NoContent)]
     [ProducesResponseType(typeof(ErrorResponseModel), (int)HttpStatusCode.BadRequest)]
+    [ProducesResponseType((int)HttpStatusCode.NotFound)]
     [SwaggerOperation(Tags = new[] { "Report" })]
-    public async Task<IActionResult> ViewAsync(int id, bool regenerate = false)
+    public async Task<IActionResult> ViewAsync(int id, [FromServices] ILinkGrantService linkGrantService, bool regenerate = false)
     {
+        // A grant only ever shows what is stored, so it is not looked up for a request to regenerate.
+        var hasGrant = !regenerate && HasLinkGrant(linkGrantService, id);
+        var isSignedIn = this.User.Identity?.IsAuthenticated == true;
+        if (!hasGrant && !isSignedIn) return Unauthorized();
+
         // A report instance that no longer exists (e.g. purged by history retention) is not found.
         var instance = _reportInstanceService.FindById(id);
-        if (instance == null) return NoContent();
 
         // A collection-only report's headline list is always built from its current stories.
-        if (regenerate || String.IsNullOrWhiteSpace(instance.Body) || instance.Report.IsCollectionOnly())
+        var generate = regenerate || instance == null || String.IsNullOrWhiteSpace(instance.Body) || instance.Report.IsCollectionOnly();
+        if (hasGrant && instance != null && !generate)
         {
-            var user = _impersonate.GetCurrentUser();
-            var report = instance.Report ?? throw new NoContentException("Report does not exist");
-            if (instance.OwnerId != user.Id && // User does not own the report instance
-                !report.SubscribersManyToMany.Any(s => s.IsSubscribed && s.UserId == user.Id) &&  // User is not subscribed to the report
-                !report.IsPublic) throw new NotAuthorizedException("Not authorized to preview this report"); // Report is not public
+            // The response was authorized by the link, so it is not kept by a browser or a proxy.
+            this.Response.Headers.CacheControl = "no-store";
+            _reportInstanceService.ValidateReportSize(instance, true);
+            return new JsonResult(new ReportResultModel(instance));
+        }
+
+        if (!isSignedIn) return Unauthorized();
+        var user = _impersonate.GetCurrentUser();
+        if (instance == null) return NoContent();
+        var report = instance.Report;
+        if (report == null) return NotFound();
+        if (instance.OwnerId != user.Id && // User does not own the report instance
+            !report.SubscribersManyToMany.Any(s => s.IsSubscribed && s.UserId == user.Id) &&  // User is not subscribed to the report
+            !report.IsPublic && // Report is not public
+            !IsAdministrator(user)) throw new NotAuthorizedException("Not authorized to view this report");
+
+        if (generate)
+        {
             _reportInstanceService.ValidateReportSize(instance);
             instance.ContentManyToMany.AddRange(_reportInstanceService.GetContentForInstance(id));
             // AI sections are not waited for; the user is notified when they are ready.
@@ -351,6 +381,26 @@ public class ReportInstanceController : ControllerBase
         var bytes = stream.ToArray();
 
         return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    }
+    #endregion
+
+    #region Methods
+    /// <summary>
+    /// Determine whether the request carries a current link grant for the specified report instance.
+    /// The grant is read from its header only, and its value is not written to any log.
+    /// </summary>
+    /// <param name="linkGrantService"></param>
+    /// <param name="instanceId"></param>
+    /// <returns></returns>
+    private bool HasLinkGrant(ILinkGrantService linkGrantService, long instanceId)
+    {
+        var values = this.Request.Headers[LinkGrantHeader];
+        return values.Count == 1 && linkGrantService.IsValid(values[0], instanceId);
+    }
+
+    private static bool IsAdministrator(Entities.User user)
+    {
+        return user.Roles.Split(',').Contains($"[{ClientRole.Administrator.GetName()}]");
     }
     #endregion
 }

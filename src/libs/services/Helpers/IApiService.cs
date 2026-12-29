@@ -4,6 +4,13 @@ using TNO.Core.Http;
 namespace TNO.Services;
 
 /// <summary>
+/// ReportLinkGrantModel record, the link grant the API issued for a report instance.
+/// </summary>
+/// <param name="Token">The token to place in the link. The API does not return it again.</param>
+/// <param name="ExpiresOn">When the grant stops being valid (UTC).</param>
+public sealed record ReportLinkGrantModel(string Token, DateTime ExpiresOn);
+
+/// <summary>
 /// IApiService interface, provides a way to interact with the API.
 /// </summary>
 public interface IApiService
@@ -591,6 +598,14 @@ public interface IApiService
     /// <param name="userId"></param>
     /// <returns></returns>
     Task NotifyReportAISectionsReadyAsync(long instanceId, int userId);
+
+    /// <summary>
+    /// Make a request to the API to issue a link grant for the specified report instance.
+    /// A grant lets the link in one send of the report open that instance until the grant expires.
+    /// </summary>
+    /// <param name="instanceId"></param>
+    /// <returns>The token for the link and when it expires, or null when the report instance does not exist.</returns>
+    Task<ReportLinkGrantModel?> AddReportLinkGrantAsync(long instanceId);
 
     /// <summary>
     /// Post the outcome of a test run of an AI section, so the API can hand it to the requestor.
