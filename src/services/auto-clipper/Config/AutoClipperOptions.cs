@@ -60,7 +60,7 @@ public class AutoClipperOptions : ServiceOptions
     /// The time limit for creating one clip.
     /// </summary>
     /// <returns></returns>
-    public TimeSpan GetClipTimeout()
+    public virtual TimeSpan GetClipTimeout()
     {
         return TimeSpan.FromMinutes(ClipTimeoutMinutes < 1 ? DefaultClipTimeoutMinutes : ClipTimeoutMinutes);
     }
@@ -69,7 +69,7 @@ public class AutoClipperOptions : ServiceOptions
     /// The time limit for converting the source audio for transcription.
     /// </summary>
     /// <returns></returns>
-    public TimeSpan GetNormalizeTimeout()
+    public virtual TimeSpan GetNormalizeTimeout()
     {
         return TimeSpan.FromMinutes(NormalizeTimeoutMinutes < 1 ? DefaultNormalizeTimeoutMinutes : NormalizeTimeoutMinutes);
     }

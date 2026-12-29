@@ -90,27 +90,69 @@ public sealed class AutoClipperFfmpegTest : IDisposable
 
         normalized.Should().Be(Path.Combine(Path.GetDirectoryName(source)!, "morning show's clip.16000hz.normalized.wav"));
         StartCount().Should().Be(1);
-        ReceivedArguments().Should().Equal(
+        var arguments = ReceivedArguments();
+        arguments[..^1].Should().Equal(
             "-nostdin",
             "-y",
             "-protocol_whitelist", "file",
             "-i", source,
             "-ar", "16000",
             "-ac", "1",
-            "-c:a", "pcm_s16le",
-            normalized);
+            "-c:a", "pcm_s16le");
+        Path.GetDirectoryName(arguments[^1]).Should().Be(Path.GetDirectoryName(source));
+        Path.GetFileName(arguments[^1]).Should().MatchRegex(@"^morning show's clip\.16000hz\.normalized\.[0-9a-f]{32}\.partial\.wav$");
     }
 
     [Fact]
-    public async Task Normalize_FfmpegFails_Throws()
+    public async Task Normalize_Succeeds_FileIsAtTheNormalizedNameAndNoWorkingFileRemains()
+    {
+        var normalizer = Normalizer(StandIn(0));
+        var source = SourceFile("news.mp3");
+        File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddMinutes(-5));
+
+        var normalized = await normalizer.NormalizeAsync(source, 16000, TestContext.Current.CancellationToken);
+
+        File.ReadAllText(normalized).Should().Be("audio");
+        WorkingFiles(source).Should().BeEmpty();
+
+        // The finished file is used again; ffmpeg is not started a second time.
+        await normalizer.NormalizeAsync(source, 16000, TestContext.Current.CancellationToken);
+        StartCount().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Normalize_FfmpegFails_NoFileAtTheNormalizedNameAndTheNextCallRunsAgain()
     {
         var normalizer = Normalizer(StandIn(1));
         var source = SourceFile("news.mp3");
+        var normalized = Path.Combine(Path.GetDirectoryName(source)!, "news.16000hz.normalized.wav");
 
         var act = () => normalizer.NormalizeAsync(source, 16000, TestContext.Current.CancellationToken);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
-        StartCount().Should().Be(1);
+        File.Exists(normalized).Should().BeFalse();
+        WorkingFiles(source).Should().BeEmpty();
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        StartCount().Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Normalize_TimeLimitPasses_NoFileAtTheNormalizedNameAndTheNextCallRunsAgain()
+    {
+        var options = new ShortTimeLimitOptions { FFmpegPath = StandIn(0, sleep: true) };
+        var normalizer = new AudioNormalizer(Options.Create<AutoClipperOptions>(options), NullLogger<AudioNormalizer>.Instance);
+        var source = SourceFile("news.mp3");
+        var normalized = Path.Combine(Path.GetDirectoryName(source)!, "news.16000hz.normalized.wav");
+
+        var act = () => normalizer.NormalizeAsync(source, 16000, TestContext.Current.CancellationToken);
+
+        await act.Should().ThrowAsync<TimeoutException>();
+        File.Exists(normalized).Should().BeFalse();
+        WorkingFiles(source).Should().BeEmpty();
+
+        await act.Should().ThrowAsync<TimeoutException>();
+        StartCount().Should().Be(2);
     }
 
     [Fact]
@@ -144,20 +186,35 @@ public sealed class AutoClipperFfmpegTest : IDisposable
     }
     #endregion
 
+    #region Classes
+    /// <summary>
+    /// Options with a normalize time limit of one second, so a test does not wait for the configured minutes.
+    /// </summary>
+    private sealed class ShortTimeLimitOptions : AutoClipperOptions
+    {
+        public override TimeSpan GetNormalizeTimeout() => TimeSpan.FromSeconds(1);
+    }
+    #endregion
+
     #region Helpers
     /// <summary>
-    /// Write the stand-in for ffmpeg: it records one line per start and its arguments, writes a line to standard error and exits with 'exitCode'.
+    /// Write the stand-in for ffmpeg: it records one line per start and its arguments, writes "audio" to its last argument
+    /// (the output), writes a line to standard error and exits with 'exitCode'. With 'sleep' it waits instead of exiting.
     /// </summary>
     /// <param name="exitCode"></param>
+    /// <param name="sleep"></param>
     /// <returns>The path of the executable script.</returns>
-    private string StandIn(int exitCode)
+    private string StandIn(int exitCode, bool sleep = false)
     {
         var path = Path.Combine(_folder, "ffmpeg-stand-in.sh");
         File.WriteAllText(path, $"""
             #!/bin/sh
             printf 'started\n' >> '{_folder}/starts.log'
             for argument in "$@"; do printf '%s\0' "$argument"; done > '{_folder}/arguments.bin'
+            for argument in "$@"; do output="$argument"; done
+            printf 'audio' > "$output"
             printf 'stand-in error\n' >&2
+            {(sleep ? "exec sleep 900" : "")}
             exit {exitCode}
             """.ReplaceLineEndings("\n"));
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -179,6 +236,16 @@ public sealed class AutoClipperFfmpegTest : IDisposable
     private static AudioNormalizer Normalizer(string ffmpegPath)
     {
         return new AudioNormalizer(Options.Create(new AutoClipperOptions { FFmpegPath = ffmpegPath }), NullLogger<AudioNormalizer>.Instance);
+    }
+
+    /// <summary>
+    /// The working files of conversions of 'source' left in its folder.
+    /// </summary>
+    /// <param name="source"></param>
+    /// <returns></returns>
+    private static string[] WorkingFiles(string source)
+    {
+        return Directory.GetFiles(Path.GetDirectoryName(source)!, "*.partial.wav");
     }
 
     private int StartCount()

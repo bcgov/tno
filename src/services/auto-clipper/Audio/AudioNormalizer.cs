@@ -52,17 +52,43 @@ public class AudioNormalizer : IAudioNormalizer
         _logger.LogInformation("Normalizing audio {Source} -> {Dest}", sourceFile, normalizedFile);
         Directory.CreateDirectory(directory);
 
-        var arguments = FfmpegArguments.Normalize(Path.GetFullPath(sourceFile), targetSampleRate, Path.GetFullPath(normalizedFile));
-        var result = await ProcessRunner.RunAsync(
-            _options.FFmpegPath,
-            arguments,
-            new ProcessRunOptions { Timeout = _options.GetNormalizeTimeout() },
-            cancellationToken ?? default);
-        if (result.ExitCode != 0)
+        // ffmpeg writes to a working name, so the normalized name only ever holds a finished file.
+        var partialFile = Path.Combine(directory, $"{Path.GetFileNameWithoutExtension(sourceFile)}.{targetSampleRate}hz.normalized.{Guid.NewGuid():N}.partial.wav");
+        try
         {
-            _logger.LogError("ffmpeg normalization failed: {Output}", result.StandardError);
-            throw new InvalidOperationException($"Failed to normalize audio: {sourceFile}");
+            var arguments = FfmpegArguments.Normalize(Path.GetFullPath(sourceFile), targetSampleRate, Path.GetFullPath(partialFile));
+            var result = await ProcessRunner.RunAsync(
+                _options.FFmpegPath,
+                arguments,
+                new ProcessRunOptions { Timeout = _options.GetNormalizeTimeout() },
+                cancellationToken ?? default);
+            if (result.ExitCode != 0)
+            {
+                _logger.LogError("ffmpeg normalization failed: {Output}", result.StandardError);
+                throw new InvalidOperationException($"Failed to normalize audio: {sourceFile}");
+            }
+            File.Move(partialFile, normalizedFile, overwrite: true);
+        }
+        finally
+        {
+            DeletePartialFile(partialFile);
         }
         return normalizedFile;
+    }
+
+    /// <summary>
+    /// Delete the working file of a conversion that did not finish. A failure is logged, not thrown.
+    /// </summary>
+    /// <param name="partialFile"></param>
+    private void DeletePartialFile(string partialFile)
+    {
+        try
+        {
+            if (File.Exists(partialFile)) File.Delete(partialFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Failed to delete the working file {File}", partialFile);
+        }
     }
 }
