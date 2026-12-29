@@ -377,7 +377,7 @@ public class AutoClipperManager : ServiceManager<AutoClipperOptions>
     /// <param name="content"></param>
     /// <returns></returns>
     /// <exception cref="ArgumentException"></exception>
-    private async Task ProcessClipRequestAsync(ClipRequestModel request, ContentModel content)
+    internal async Task ProcessClipRequestAsync(ClipRequestModel request, ContentModel content)
     {
         var jobDirectory = GetJobDirectory();
         try
@@ -421,10 +421,13 @@ public class AutoClipperManager : ServiceManager<AutoClipperOptions>
         var downloadedFile = string.Empty;
         var generatedClipFiles = new List<string>();
 
+        var storedPath = relativePath;
         if (isSyncedToS3)
         {
-            clipSourcePath = contentFile?.S3Path ?? string.Empty;
-            if (!string.IsNullOrWhiteSpace(contentFile?.S3Path))
+            // Only the file downloaded from S3 may become the source; the S3 path is used as the S3 key only.
+            clipSourcePath = string.Empty;
+            storedPath = contentFile?.S3Path;
+            if (StoragePath.IsSafeRelative(contentFile?.S3Path))
             {
                 downloadedFile = await DownloadS3File(contentFile.S3Path, jobDirectory);
                 if (!string.IsNullOrWhiteSpace(downloadedFile))
@@ -432,13 +435,18 @@ public class AutoClipperManager : ServiceManager<AutoClipperOptions>
                     clipSourcePath = downloadedFile;
                 }
             }
+            else
+            {
+                this.Logger.LogError("S3 file path is empty or is not a relative path.  Content ID: {Id}, Path: {Path}", requestContentId, contentFile?.S3Path);
+            }
         }
 
         // If the file doesn't exist don't continue.
-        if (!File.Exists(clipSourcePath))
+        if (string.IsNullOrEmpty(clipSourcePath) || !File.Exists(clipSourcePath))
         {
-            this.Logger.LogError("File does not exist for content. Content ID: {Id}, Path: {Path}", requestContentId, clipSourcePath);
-            var workOrderFailedException = new FileMissingException(requestContentId, clipSourcePath ?? string.Empty);
+            var missingPath = string.IsNullOrEmpty(clipSourcePath) ? storedPath ?? string.Empty : clipSourcePath;
+            this.Logger.LogError("File does not exist for content. Content ID: {Id}, Path: {Path}", requestContentId, missingPath);
+            var workOrderFailedException = new FileMissingException(requestContentId, missingPath);
             await this.SendNoticeEmailAsync($"File missing for Content ID: {requestContentId}", workOrderFailedException);
             await UpdateWorkOrderAsync(request, WorkOrderStatus.Failed, workOrderFailedException);
             return;
