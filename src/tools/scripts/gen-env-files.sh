@@ -7,6 +7,20 @@ echo "*************************************"
 
 . ./src/tools/scripts/variables.sh
 
+# Append KEY=VALUE to an existing .env file that has no KEY= line. Other lines are left as they are.
+add_env_line() {
+    local key="$1" value="$2" file="$3"
+    [ -f "$file" ] || return 0
+    if awk -v key="$key" 'index($0, key "=") == 1 {found=1; exit} END {exit !found}' "$file"; then
+        return 0
+    fi
+    if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then
+        echo "" >> "$file"
+    fi
+    echo "$key=$value" >> "$file"
+    echo "$file: added $key"
+}
+
 ###########################################################################
 # TNO Configuration
 ###########################################################################
@@ -187,6 +201,7 @@ fi
 # API - .NET
 if test -f "./src/api/.env"; then
     echo "./src/api/.env exists"
+    add_env_line Charts__ApiKey "$chartsApiKey" ./src/api/.env
 else
 echo \
 "ASPNETCORE_ENVIRONMENT=Development
@@ -206,6 +221,7 @@ Elastic__ApiKey=
 Reporting__ViewContentUrl=http://localhost:$portNginxSubscriber/view/
 Charts__Url=http://charts:8080
 # Charts__Url=http://localhost:$portChartsApi
+Charts__ApiKey=$chartsApiKey
 
 COGNITIVE_SERVICES_SPEECH_SUBSCRIPTION_KEY=$azureCognitiveServiceKey
 COGNITIVE_SERVICES_SPEECH_REGION=$azureCognitiveServiceRegion
@@ -286,9 +302,11 @@ fi
 # API - Charts
 if test -f "./src/charts-api/.env"; then
     echo "./src/charts-api/.env exists"
+    add_env_line CHARTS_API_KEY "$chartsApiKey" ./src/charts-api/.env
 else
 echo \
-"PORT=8080" >> ./src/charts-api/.env
+"PORT=8080
+CHARTS_API_KEY=$chartsApiKey" >> ./src/charts-api/.env
     echo "./src/charts-api/.env created"
 fi
 
@@ -643,6 +661,7 @@ fi
 ## Reporting Service
 if test -f "./src/services/reporting/.env"; then
     echo "./src/services/reporting/.env exists"
+    add_env_line Charts__ApiKey "$chartsApiKey" ./src/services/reporting/.env
 else
 echo \
 "ASPNETCORE_ENVIRONMENT=Development
@@ -656,6 +675,7 @@ Auth__OIDC__Token=/realms/mmi/protocol/openid-connect/token
 Service__ApiUrl=http://api:8080/api
 Charts__Url=http://charts:8080
 # Charts__Url=http://localhost:$portChartsApi
+Charts__ApiKey=$chartsApiKey
 
 Kafka__BootstrapServers=broker:29092
 
@@ -711,7 +731,8 @@ Azure__AI__DefaultUserPrompt=\"
   - Each section will begin with the topic cluster name, then have bullets for each story summary.
   - Use \`h3\` HTML tag for topic cluster headings. Only use the topic cluster headings from the report data, do not create other headings.
   - Do not use the story headline in the output.
-  - Use \`li\` HTML tag in a \`ul\` HTML tag for each summary statement."
+  - Use \`li\` HTML tag in a \`ul\` HTML tag for each summary statement." >> ./src/services/reporting/.env
+    echo "./src/services/reporting/.env created"
 fi
 
 ## Scheduler Service
