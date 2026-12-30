@@ -2,6 +2,7 @@ using System;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Npgsql;
 using TNO.Core.Extensions;
 using TNO.Core.Reporting;
 using TNO.DAL.Extensions;
@@ -11,6 +12,13 @@ namespace TNO.DAL.Services;
 
 public class ReportInstanceService : BaseService<ReportInstance, long>, IReportInstanceService
 {
+    #region Variables
+    /// <summary>
+    /// The primary key constraint of the 'report_instance_chart' table.
+    /// </summary>
+    private const string ChartPrimaryKey = "PK_report_instance_chart";
+    #endregion
+
     #region Properties
     #endregion
 
@@ -36,21 +44,56 @@ public class ReportInstanceService : BaseService<ReportInstance, long>, IReportI
     {
         var rows = charts.ToArray();
         // Every row of an affected section is replaced, so a chart removed from the section loses its row too.
+        var affected = sectionIds?.Union(rows.Select(r => r.SectionId)).ToArray();
         var query = this.Context.ReportInstanceCharts.Where(c => c.InstanceId == instanceId);
-        if (sectionIds != null)
-        {
-            var affected = sectionIds.Union(rows.Select(r => r.SectionId)).ToArray();
-            query = query.Where(c => affected.Contains(c.SectionId));
-        }
+        if (affected != null) query = query.Where(c => affected.Contains(c.SectionId));
         this.Context.ReportInstanceCharts.RemoveRange(query);
         foreach (var row in rows)
         {
             row.InstanceId = instanceId;
             this.Context.ReportInstanceCharts.Add(row);
         }
-        // One SaveChanges is one transaction, so a reader never finds the rows half replaced.
-        this.CommitTransaction();
-        return rows;
+        try
+        {
+            // One SaveChanges is one transaction, so a reader never finds the rows half replaced.
+            this.CommitTransaction();
+            return rows;
+        }
+        catch (DbUpdateException ex) when (IsStoredByAnotherRequest(ex))
+        {
+            // Another request saved these charts while this one was saving them, and this one's
+            // transaction has ended without storing anything. Both computed the charts from the
+            // same report, so the rows that are stored are the result. Nothing of this attempt
+            // stays pending, so the next save on this context starts clean.
+            foreach (var entry in this.Context.ChangeTracker.Entries<ReportInstanceChart>().ToArray())
+                entry.State = EntityState.Detached;
+            this.Logger.LogInformation("Another request stored these charts first. Report instance: {instanceId}, sections: {sectionIds}",
+                instanceId, affected == null ? "all" : String.Join(", ", affected));
+
+            // The order of the rows that were to be saved, then the order FindCharts uses.
+            var order = new Dictionary<(int SectionId, int ChartTemplateId), int>();
+            for (var i = 0; i < rows.Length; i++) order.TryAdd((rows[i].SectionId, rows[i].ChartTemplateId), i);
+            return query
+                .AsNoTracking()
+                .OrderBy(c => c.SectionId).ThenBy(c => c.ChartTemplateId)
+                .AsEnumerable()
+                .OrderBy(c => order.GetValueOrDefault((c.SectionId, c.ChartTemplateId), Int32.MaxValue))
+                .ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Determine whether saving chart rows failed only because another request stored chart rows
+    /// for the same report instance first: either a row this save was to change is no longer as it
+    /// was read, or a row with the same key has been added.
+    /// </summary>
+    /// <param name="exception"></param>
+    /// <returns></returns>
+    private static bool IsStoredByAnotherRequest(DbUpdateException exception)
+    {
+        if (exception is DbUpdateConcurrencyException concurrency)
+            return concurrency.Entries.Count > 0 && concurrency.Entries.All(e => e.Entity is ReportInstanceChart);
+        return exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: ChartPrimaryKey };
     }
 
     /// <inheritdoc />
