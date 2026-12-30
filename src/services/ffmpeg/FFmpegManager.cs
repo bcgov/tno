@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Confluent.Kafka;
 using FTTLib;
 using Microsoft.Extensions.Logging;
@@ -26,6 +27,11 @@ public class FFmpegManager : ServiceManager<FFmpegOptions>
     private readonly TaskStatus[] _notRunning = new TaskStatus[] { TaskStatus.Canceled, TaskStatus.Faulted, TaskStatus.RanToCompletion };
     private readonly WorkOrderStatus[] _activeWorkOrders = new WorkOrderStatus[] { WorkOrderStatus.Submitted, WorkOrderStatus.InProgress };
     private int _retries = 0;
+
+    /// <summary>
+    /// The contents a handler is working on. A content is handled by one handler at a time.
+    /// </summary>
+    private readonly ConcurrentDictionary<long, byte> _contentsInProgress = new();
 
     /// <summary>
     /// The note on the work order of a file reference that does not resolve under the volume.
@@ -204,16 +210,30 @@ public class FFmpegManager : ServiceManager<FFmpegOptions>
             }
             else
             {
-                var content = await this.Api.FindContentByIdAsync(request.ContentId);
-                if (content != null)
+                // The content is claimed before it is read, so everything this handler decides from is read while no other handler works on it.
+                if (!_contentsInProgress.TryAdd(request.ContentId, 0))
                 {
-                    // TODO: Handle multi-threading so that more than one transcription can be performed at a time.
-                    await UpdateAVAsync(request, content);
+                    this.Logger.LogInformation("Content is already being converted, message skipped. Content ID: {id}, Key: {key}", request.ContentId, result.Message.Key);
                 }
                 else
                 {
-                    // Identify requests for transcription for content that does not exist.
-                    this.Logger.LogWarning("Content does not exist for this message. Key: {Key}, Content ID: {ContentId}", result.Message.Key, request.ContentId);
+                    try
+                    {
+                        var content = await this.Api.FindContentByIdAsync(request.ContentId);
+                        if (content != null)
+                        {
+                            await UpdateAVAsync(request, content);
+                        }
+                        else
+                        {
+                            // Identify requests for transcription for content that does not exist.
+                            this.Logger.LogWarning("Content does not exist for this message. Key: {Key}, Content ID: {ContentId}", result.Message.Key, request.ContentId);
+                        }
+                    }
+                    finally
+                    {
+                        _contentsInProgress.TryRemove(request.ContentId, out _);
+                    }
                 }
 
                 // Inform Kafka this message is completed.

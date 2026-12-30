@@ -1,6 +1,6 @@
 using System.Text;
 using Confluent.Kafka;
-using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Moq;
 using TNO.API.Areas.Services.Models.Content;
 using TNO.Ches;
@@ -25,6 +25,12 @@ public sealed class FFmpegConversionTest : IDisposable
     private const string Shell = "/bin/sh";
     private const int MediaTypeId = 4;
     private const long ContentId = 42;
+    private const long OtherContentId = 43;
+
+    /// <summary>
+    /// How long a test waits for a held handler to finish once it is released. Nothing waits this long when it works.
+    /// </summary>
+    private static readonly TimeSpan WaitLimit = TimeSpan.FromMinutes(2);
     private readonly string _folder;
     private readonly string _volume;
     private readonly string _argumentsFile;
@@ -37,23 +43,95 @@ public sealed class FFmpegConversionTest : IDisposable
         harness.Ches.Object,
         MsOptions.Create(new ChesOptions { From = "from@test.com" }),
         MsOptions.Create(harness.Options),
-        NullLogger<FFmpegManager>.Instance)
+        harness.Logger)
     {
         public Task Handle(ConsumeResult<string, IndexRequestModel> result) => HandleMessageAsync(result);
+    }
+
+    /// <summary>
+    /// A logger that keeps the information lines it is given.
+    /// </summary>
+    private sealed class RecordingLogger : ILogger<FFmpegManager>
+    {
+        private readonly List<string> _lines = [];
+
+        public IReadOnlyList<string> InformationLines
+        {
+            get
+            {
+                lock (_lines) return [.. _lines];
+            }
+        }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel != LogLevel.Information) return;
+            lock (_lines) _lines.Add(formatter(state, exception));
+        }
+    }
+
+    /// <summary>
+    /// Holds the read of one content until the test releases it.
+    /// </summary>
+    private sealed class ReadGate
+    {
+        /// <summary>
+        /// Completed when a handler has reached the read.
+        /// </summary>
+        public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>
+        /// Completed by the test to let the read return.
+        /// </summary>
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     private sealed class Harness : IDisposable
     {
         private readonly HttpClient _http = new();
+        private readonly object _lock = new();
+        private readonly Dictionary<long, ContentModel> _contents = [];
+        private readonly Dictionary<long, ReadGate> _gates = [];
+        private readonly List<WorkOrderModel> _workOrders = [];
+        private readonly List<string> _updatedPaths = [];
 
         public Mock<IApiService> Api { get; } = new();
         public Mock<IKafkaListener<string, IndexRequestModel>> Listener { get; } = new();
         public Mock<IChesService> Ches { get; } = new();
+        public RecordingLogger Logger { get; } = new();
         public FFmpegOptions Options { get; }
         public ContentModel Content { get; }
-        public List<WorkOrderModel> AddedWorkOrders { get; } = [];
-        public List<string> UpdatedPaths { get; } = [];
         public Manager Manager { get; }
+
+        /// <summary>
+        /// get/set - The content ids whose next read returns no content.
+        /// </summary>
+        public HashSet<long> Missing { get; } = [];
+
+        /// <summary>
+        /// get/set - The failure the next content read throws.
+        /// </summary>
+        public Exception? NextReadFailure { get; set; }
+
+        public List<WorkOrderModel> AddedWorkOrders
+        {
+            get
+            {
+                lock (_lock) return [.. _workOrders];
+            }
+        }
+
+        public List<string> UpdatedPaths
+        {
+            get
+            {
+                lock (_lock) return [.. _updatedPaths];
+            }
+        }
 
         public Harness(string volume, string executable, string storedPath)
         {
@@ -63,38 +141,94 @@ public sealed class FFmpegConversionTest : IDisposable
                 FFmpegPath = executable,
                 // The update loop runs once.
                 RetryUpdateLimit = 0,
+                // A failed message does not stop the service during a test.
+                MaxFailureLimit = 100,
                 Converters = [new ConverterOptions { MediaTypeId = MediaTypeId, FromFormat = ".mov", ToFormat = ".mp3" }],
             };
-            this.Content = new ContentModel
-            {
-                Id = ContentId,
-                MediaTypeId = MediaTypeId,
-                FileReferences = [new FileReferenceModel { ContentId = ContentId, Path = storedPath, FileName = Path.GetFileName(storedPath) }],
-            };
+            this.Content = AddContent(ContentId, storedPath);
             this.Api.Setup(a => a.OpenClient.Client).Returns(_http);
-            this.Api.Setup(a => a.FindContentByIdAsync(ContentId, It.IsAny<bool>())).ReturnsAsync(() => this.Content);
+            this.Api.Setup(a => a.FindContentByIdAsync(It.IsAny<long>(), It.IsAny<bool>())).Returns((long id, bool _) => ReadContentAsync(id));
             // The API returns the work orders added so far.
-            this.Api.Setup(a => a.FindWorkOrderForContentIdAsync(ContentId)).ReturnsAsync(() => this.AddedWorkOrders.ToArray());
+            this.Api.Setup(a => a.FindWorkOrderForContentIdAsync(It.IsAny<long>()))
+                .ReturnsAsync((long id) =>
+                {
+                    lock (_lock) return _workOrders.Where(wo => wo.ContentId == id).ToArray();
+                });
             this.Api.Setup(a => a.AddWorkOrderAsync(It.IsAny<WorkOrderModel>()))
                 .ReturnsAsync((WorkOrderModel workOrder) =>
                 {
-                    this.AddedWorkOrders.Add(workOrder);
-                    workOrder.Id = this.AddedWorkOrders.Count;
+                    lock (_lock)
+                    {
+                        _workOrders.Add(workOrder);
+                        workOrder.Id = _workOrders.Count;
+                    }
                     return workOrder;
                 });
             this.Api.Setup(a => a.UpdateWorkOrderAsync(It.IsAny<WorkOrderModel>())).ReturnsAsync((WorkOrderModel workOrder) => workOrder);
             this.Api.Setup(a => a.UpdateFileAsync(It.IsAny<ContentModel>(), It.IsAny<bool>(), It.IsAny<int?>()))
                 .ReturnsAsync((ContentModel content, bool _, int? _) =>
                 {
-                    this.UpdatedPaths.Add(content.FileReferences.First().Path);
+                    lock (_lock) _updatedPaths.Add(content.FileReferences.First().Path);
                     return content;
                 });
             this.Manager = new Manager(this);
         }
 
-        public static ConsumeResult<string, IndexRequestModel> Message() => new()
+        /// <summary>
+        /// Add a content with one file reference.
+        /// </summary>
+        /// <param name="id"></param>
+        /// <param name="storedPath"></param>
+        /// <returns></returns>
+        public ContentModel AddContent(long id, string storedPath)
         {
-            Message = new Message<string, IndexRequestModel> { Key = $"{ContentId}", Value = new IndexRequestModel(ContentId) },
+            var content = new ContentModel
+            {
+                Id = id,
+                MediaTypeId = MediaTypeId,
+                FileReferences = [new FileReferenceModel { ContentId = id, Path = storedPath, FileName = Path.GetFileName(storedPath) }],
+            };
+            lock (_lock) _contents[id] = content;
+            return content;
+        }
+
+        /// <summary>
+        /// Hold the next read of the content until the test releases the gate.
+        /// </summary>
+        /// <param name="id"></param>
+        /// <returns></returns>
+        public ReadGate HoldNextRead(long id)
+        {
+            var gate = new ReadGate();
+            lock (_lock) _gates[id] = gate;
+            return gate;
+        }
+
+        private async Task<ContentModel?> ReadContentAsync(long id)
+        {
+            ReadGate? gate;
+            Exception? failure;
+            bool missing;
+            lock (_lock)
+            {
+                _gates.Remove(id, out gate);
+                failure = this.NextReadFailure;
+                this.NextReadFailure = null;
+                missing = this.Missing.Remove(id);
+            }
+            if (gate != null)
+            {
+                gate.Reached.TrySetResult();
+                await gate.Release.Task;
+            }
+            if (failure != null) throw failure;
+            if (missing) return null;
+            lock (_lock) return _contents.GetValueOrDefault(id);
+        }
+
+        public static ConsumeResult<string, IndexRequestModel> Message(long id = ContentId) => new()
+        {
+            Message = new Message<string, IndexRequestModel> { Key = $"{id}", Value = new IndexRequestModel(id) },
         };
 
         public void Dispose() => _http.Dispose();
@@ -201,6 +335,135 @@ public sealed class FFmpegConversionTest : IDisposable
         Assert.Empty(harness.UpdatedPaths);
         Assert.Equal("evening.mov", harness.Content.FileReferences.First().Path);
         harness.Listener.Verify(l => l.Commit(It.IsAny<ConsumeResult<string, IndexRequestModel>>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task SameContent_WhileHandled_SkipsSecondMessage()
+    {
+        CreateFile(Path.Combine(_volume, "noon.mov"));
+        using var harness = new Harness(_volume, StandIn(0), "noon.mov");
+        var gate = harness.HoldNextRead(ContentId);
+        var first = Harness.Message();
+        var second = Harness.Message();
+
+        var firstHandled = harness.Manager.Handle(first);
+        await gate.Reached.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+        await harness.Manager.Handle(second);
+
+        // The second message reads nothing, is committed and resumes the listener while the first is held.
+        Assert.False(firstHandled.IsCompleted);
+        harness.Api.Verify(a => a.FindContentByIdAsync(ContentId, It.IsAny<bool>()), Times.Once);
+        harness.Api.Verify(a => a.FindWorkOrderForContentIdAsync(It.IsAny<long>()), Times.Never);
+        harness.Listener.Verify(l => l.Commit(second), Times.Once);
+        harness.Listener.Verify(l => l.Commit(first), Times.Never);
+        harness.Listener.Verify(l => l.Resume(), Times.Once);
+        var line = Assert.Single(harness.Logger.InformationLines, l => l.StartsWith("Content is already being converted, message skipped."));
+        Assert.Contains($"Content ID: {ContentId}", line);
+
+        gate.Release.SetResult();
+        await firstHandled.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+        Assert.Single(RecordedRuns());
+        var workOrder = Assert.Single(harness.AddedWorkOrders);
+        Assert.Equal(WorkOrderStatus.Completed, workOrder.Status);
+        harness.Listener.Verify(l => l.Commit(first), Times.Once);
+        Assert.Equal(0, harness.Manager.State.Failures);
+    }
+
+    [Fact]
+    public async Task DifferentContents_WhileHandled_BothProceed()
+    {
+        CreateFile(Path.Combine(_volume, "first.mov"));
+        CreateFile(Path.Combine(_volume, "second.mov"));
+        using var harness = new Harness(_volume, StandIn(0), "first.mov");
+        harness.AddContent(OtherContentId, "second.mov");
+        var gate = harness.HoldNextRead(ContentId);
+
+        var firstHandled = harness.Manager.Handle(Harness.Message(ContentId));
+        await gate.Reached.Task.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+        // The other content is converted while the first is held.
+        await harness.Manager.Handle(Harness.Message(OtherContentId));
+
+        Assert.False(firstHandled.IsCompleted);
+        Assert.Equal(new[] { Path.Combine(_volume, "second.mov") }, RecordedRuns().Select(run => run[4]));
+
+        gate.Release.SetResult();
+        await firstHandled.WaitAsync(WaitLimit, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new[] { Path.Combine(_volume, "second.mov"), Path.Combine(_volume, "first.mov") }, RecordedRuns().Select(run => run[4]));
+        Assert.Equal(2, harness.AddedWorkOrders.Count);
+        Assert.DoesNotContain(harness.Logger.InformationLines, l => l.StartsWith("Content is already being converted"));
+        harness.Listener.Verify(l => l.Commit(It.IsAny<ConsumeResult<string, IndexRequestModel>>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task SameContent_AfterFailure_IsHandled()
+    {
+        CreateFile(Path.Combine(_volume, "late.mov"));
+        using var harness = new Harness(_volume, StandIn(0), "late.mov");
+        harness.NextReadFailure = new InvalidOperationException("The service API is unavailable.");
+        var first = Harness.Message();
+        var second = Harness.Message();
+
+        await harness.Manager.Handle(first);
+
+        harness.Listener.Verify(l => l.Commit(first), Times.Never);
+        Assert.Equal(1, harness.Manager.State.Failures);
+
+        await harness.Manager.Handle(second);
+
+        Assert.Single(RecordedRuns());
+        Assert.Single(harness.AddedWorkOrders);
+        harness.Listener.Verify(l => l.Commit(second), Times.Once);
+        Assert.DoesNotContain(harness.Logger.InformationLines, l => l.StartsWith("Content is already being converted"));
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("noConverter")]
+    public async Task SameContent_AfterEarlyReturn_IsHandled(string earlyReturn)
+    {
+        CreateFile(Path.Combine(_volume, "weekend.mov"));
+        using var harness = new Harness(_volume, StandIn(0), "weekend.mov");
+        if (earlyReturn == "missing") harness.Missing.Add(ContentId);
+        else harness.Content.MediaTypeId = MediaTypeId + 1;
+        var first = Harness.Message();
+        var second = Harness.Message();
+
+        await harness.Manager.Handle(first);
+
+        Assert.Empty(RecordedRuns());
+        Assert.Empty(harness.AddedWorkOrders);
+        harness.Listener.Verify(l => l.Commit(first), Times.Once);
+
+        harness.Content.MediaTypeId = MediaTypeId;
+        await harness.Manager.Handle(second);
+
+        Assert.Single(RecordedRuns());
+        Assert.Single(harness.AddedWorkOrders);
+        harness.Listener.Verify(l => l.Commit(second), Times.Once);
+        Assert.DoesNotContain(harness.Logger.InformationLines, l => l.StartsWith("Content is already being converted"));
+    }
+
+    [Fact]
+    public async Task SameContent_AfterFirstFinished_FollowsExistingRules()
+    {
+        CreateFile(Path.Combine(_volume, "night.mov"));
+        using var harness = new Harness(_volume, StandIn(0), "night.mov");
+        var first = Harness.Message();
+        var second = Harness.Message();
+
+        await harness.Manager.Handle(first);
+        await harness.Manager.Handle(second);
+
+        // The second message is read and handled; the reference is now an mp3 file, which has no converter.
+        harness.Api.Verify(a => a.FindContentByIdAsync(ContentId, It.IsAny<bool>()), Times.Exactly(3));
+        harness.Api.Verify(a => a.FindWorkOrderForContentIdAsync(ContentId), Times.Exactly(2));
+        Assert.Single(RecordedRuns());
+        Assert.Single(harness.AddedWorkOrders);
+        Assert.Equal("night.mp3", harness.Content.FileReferences.First().Path);
+        harness.Listener.Verify(l => l.Commit(second), Times.Once);
+        Assert.DoesNotContain(harness.Logger.InformationLines, l => l.StartsWith("Content is already being converted"));
     }
     #endregion
 
