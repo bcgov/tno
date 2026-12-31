@@ -1425,10 +1425,7 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
                     }
                     updateUserReportInstances.Add(userReportInstance);
                 }
-                var toEmails = String.Join(",", users.Select(u => u.To));
-                var ccEmails = String.Join(",", users.SelectMany(u => u.CC.Select(v => v.To)));
-                var bccEmails = String.Join(",", users.SelectMany(u => u.BCC.Select(v => v.To)));
-                this.Logger.LogDebug("Saving email responses.  reportId:{reportId}, InstanceId:{instanceId}, Status:{status}, To:{to}, CC:{cc}, BCC:{bcc}", report.Id, instance.Id, status, toEmails, ccEmails, bccEmails);
+                this.Logger.LogDebug("Saving email responses.  reportId:{reportId}, InstanceId:{instanceId}, Status:{status}, To:{toCount}, CC:{ccCount}, BCC:{bccCount}", report.Id, instance.Id, status, users.Count(), users.Sum(u => u.CC.Length), users.Sum(u => u.BCC.Length));
                 await this.Api.AddOrUpdateUserReportInstancesAsync(updateUserReportInstances);
             }
         };
@@ -1599,7 +1596,7 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
         }
         else
         {
-            this.Logger.LogError("Email address is invalid {email}", email);
+            this.Logger.LogError("Email address is invalid, userId:{userId}", userId);
         }
 
         return (to.Distinct(), cc.Distinct(), bcc.Distinct());
@@ -1783,7 +1780,7 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
                 failureCount++;
                 var retryCount = 0;
                 var allUsers = new[] { user }.Concat(user.CC.Concat(user.BCC)).Distinct();
-                var allEmails = String.Join(", ", allUsers.Select(u => u.To));
+                var recipientCount = allUsers.Count();
                 while (true)
                 {
                     try
@@ -1828,7 +1825,7 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
                             break;
                         }
                         else
-                            this.Logger.LogError(ex, "Failed to send report to CHES. ReportId:{report}, InstanceId:{instance}, Emails:{emails}", request.ReportId, request.ReportInstanceId, allEmails);
+                            this.Logger.LogError(ex, "Failed to send report to CHES. ReportId:{report}, InstanceId:{instance}, Recipients:{recipientCount}", request.ReportId, request.ReportInstanceId, recipientCount);
 
                         // Wait before trying again.
                         await Task.Delay(this.Options.RetryDelayMS);
@@ -1851,7 +1848,7 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
                             break;
                         }
                         else
-                            this.Logger.LogError(ex, "Failed to send report to CHES. ReportId:{report}, InstanceId:{instance}, Emails:{emails}", request.ReportId, request.ReportInstanceId, allEmails);
+                            this.Logger.LogError(ex, "Failed to send report to CHES. ReportId:{report}, InstanceId:{instance}, Recipients:{recipientCount}", request.ReportId, request.ReportInstanceId, recipientCount);
 
                         // Wait before trying again.
                         await Task.Delay(this.Options.RetryDelayMS);
