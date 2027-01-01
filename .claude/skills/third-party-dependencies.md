@@ -33,7 +33,7 @@
 
 ## Dependency Management Rules
 
-- Use npm in `src/app/` (`package-lock.json`, Node 26); `src/charts-api` still uses Yarn 3.
+- Use npm in `src/app/` (`package-lock.json`, Node 26); `src/charts-api` also uses npm (`package-lock.json`, Node 26).
 - Prefer free/open-source, maintained packages; flag licence changes before upgrading.
 - Keep versions aligned with existing workspace `package.json` files.
 - Prefer adding shared dependencies at library layer when reused across services.

@@ -39,6 +39,8 @@ window.snowplow('newTracker', 'rt', collector, {
     performanceTiming: true,
   },
 });
+// Page addresses are reported without the URL fragment.
+window.snowplow('discardHashTag', true);
 window.snowplow('enableActivityTracking', 30, 30); // Ping every 30 seconds after 30 seconds
 window.snowplow('enableLinkClickTracking');
 // <!-- Snowplow stops plowing -->

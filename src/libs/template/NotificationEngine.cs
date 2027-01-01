@@ -82,7 +82,8 @@ public class NotificationEngine : INotificationEngine
         var template = this.NotificationEngineContent.GetOrAddTemplateInMemory(key, notification.Template.Subject)
             ?? throw new InvalidOperationException("Template does not exist");
 
-        var model = new NotificationEngineContentModel(content);
+        // A subject is plain text, so it is given the stored headline and byline.
+        var model = new NotificationEngineContentModel(content.WithPlainText());
         return await template.RunAsync(instance =>
         {
             instance.Model = model;

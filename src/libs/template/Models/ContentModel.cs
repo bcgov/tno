@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using TNO.Core.Html;
 using TNO.Entities;
 
 namespace TNO.TemplateEngine.Models;
@@ -225,6 +227,30 @@ public class ContentModel
     /// text. Not set for an unapproved transcript.
     /// </summary>
     public TNO.API.Areas.Services.Models.Content.ContentEvidenceModel? Evidence { get; set; }
+
+    /// <summary>
+    /// The headline as it is stored, before the inline text policy is applied.
+    /// </summary>
+    private string? _plainHeadline;
+
+    /// <summary>
+    /// The byline as it is stored, before the inline text policy is applied.
+    /// </summary>
+    private string? _plainByline;
+
+    /// <summary>
+    /// get - The headline as it is stored, for output that is plain text rather than HTML.
+    /// The same as <see cref="Headline"/> when the model was not created from stored content.
+    /// </summary>
+    [JsonIgnore]
+    public string PlainHeadline => _plainHeadline ?? this.Headline;
+
+    /// <summary>
+    /// get - The byline as it is stored, for output that is plain text rather than HTML.
+    /// The same as <see cref="Byline"/> when the model was not created from stored content.
+    /// </summary>
+    [JsonIgnore]
+    public string PlainByline => _plainByline ?? this.Byline;
     #endregion
 
     #region Constructors
@@ -284,6 +310,8 @@ public class ContentModel
         this.Labels = entity.Labels.Select(e => new ContentLabelModel(e));
         this.TonePools = entity.TonePoolsManyToMany.Select(e => new ContentTonePoolModel(e));
         this.FileReferences = entity.FileReferences.Select(e => new FileReferenceModel(e));
+
+        ApplyHtmlPolicy();
     }
 
     /// <summary>
@@ -337,6 +365,8 @@ public class ContentModel
         this.Labels = model.Labels.Select(e => new ContentLabelModel(e));
         this.TonePools = model.TonePools.Select(e => new ContentTonePoolModel(e));
         this.FileReferences = model.FileReferences.Select(e => new FileReferenceModel(e));
+
+        ApplyHtmlPolicy();
     }
 
     /// <summary>
@@ -356,6 +386,8 @@ public class ContentModel
         this.IsApproved = model.IsApproved;
         this.SortOrder = sortOrder;
         this.FileReferences = model.FileReferences.Select(e => new FileReferenceModel(e));
+
+        ApplyHtmlPolicy();
     }
 
     /// <summary>
@@ -416,6 +448,8 @@ public class ContentModel
             var evidence = new TNO.API.Areas.Services.Models.Content.ContentEvidenceModel(model, model.Analysis);
             if (evidence.IsApproved) this.Evidence = evidence;
         }
+
+        ApplyHtmlPolicy();
     }
 
     /// <summary>
@@ -469,6 +503,8 @@ public class ContentModel
         this.Labels = model.Labels.Select(e => new ContentLabelModel(e));
         this.TonePools = model.TonePools.Select(e => new ContentTonePoolModel(e));
         this.FileReferences = model.FileReferences.Select(e => new FileReferenceModel(e));
+
+        ApplyHtmlPolicy();
     }
 
     /// <summary>
@@ -522,6 +558,63 @@ public class ContentModel
         this.Labels = model.Labels.Select(e => new ContentLabelModel(e));
         this.TonePools = model.TonePools.Select(e => new ContentTonePoolModel(e));
         this.FileReferences = model.FileReferences.Select(e => new FileReferenceModel(e));
+
+        ApplyHtmlPolicy();
+    }
+    #endregion
+
+    #region Methods
+    /// <summary>
+    /// Create a shallow copy whose headline and byline are the stored values, for templates whose
+    /// output is plain text, such as a notification subject. This model is not changed.
+    /// </summary>
+    /// <returns>A copy with the stored headline and byline.</returns>
+    public ContentModel WithPlainText()
+    {
+        var copy = (ContentModel)this.MemberwiseClone();
+        copy.Headline = this.PlainHeadline;
+        copy.Byline = this.PlainByline;
+        return copy;
+    }
+
+    /// <summary>
+    /// Apply the HTML policy to the values templates write as HTML: the rich text policy to the
+    /// body and summary, the inline text policy to the headline and byline, and the same to each
+    /// version. Versions are copied, so the source the model was created from is not changed.
+    /// The stored headline and byline stay available as <see cref="PlainHeadline"/> and
+    /// <see cref="PlainByline"/>.
+    /// </summary>
+    private void ApplyHtmlPolicy()
+    {
+        _plainHeadline = this.Headline;
+        _plainByline = this.Byline;
+        this.Headline = HtmlPolicy.SanitizeInlineText(this.Headline);
+        this.Byline = HtmlPolicy.SanitizeInlineText(this.Byline);
+        this.Summary = HtmlPolicy.SanitizeRichText(this.Summary);
+        this.Body = HtmlPolicy.SanitizeRichText(this.Body);
+        this.Versions = this.Versions?.ToDictionary(v => v.Key, v => CopyWithHtmlPolicy(v.Value)) ?? new();
+    }
+
+    /// <summary>
+    /// Copy a version with the HTML policy applied, as <see cref="ApplyHtmlPolicy"/> does for the content.
+    /// </summary>
+    /// <param name="version">The version to copy.</param>
+    /// <returns>A new version.</returns>
+    private static Entities.Models.ContentVersion CopyWithHtmlPolicy(Entities.Models.ContentVersion version)
+    {
+        if (version == null) return version!;
+        return new Entities.Models.ContentVersion(version.OwnerId)
+        {
+            Headline = HtmlPolicy.SanitizeInlineText(version.Headline),
+            Byline = HtmlPolicy.SanitizeInlineText(version.Byline),
+            Edition = version.Edition,
+            Section = version.Section,
+            Page = version.Page,
+            Summary = HtmlPolicy.SanitizeRichText(version.Summary),
+            Body = HtmlPolicy.SanitizeRichText(version.Body),
+            SourceUrl = version.SourceUrl,
+            IsPrivate = version.IsPrivate,
+        };
     }
     #endregion
 }

@@ -1,6 +1,5 @@
 import { Canvas, JpegConfig, createCanvas } from 'canvas';
 import { Chart, ChartConfiguration } from 'chart.js';
-import { ChartImage } from '.';
 
 type DataURLCallback = (err: Error | null, result: string) => void;
 
@@ -109,27 +108,6 @@ export class ChartCanvas {
       return this.canvas.toDataURL('image/jpeg', qualityOrConfigOrCallback);
 
     return this.canvas.toDataURL('image/jpeg', qualityOrConfigOrCallback as DataURLCallback);
-  }
-
-  /**
-   * Convert the canvas to a base64 string and raw image.
-   * @param dataURL Base64 string value of the canvas.
-   * @returns An object containing the raw image.
-   */
-  toImageData(dataURL: string): ChartImage {
-    var arr = dataURL.split(',');
-    var mimetype = arr?.[0].match(/:(.*?);/)?.[1] ?? 'image/png';
-    const base64Data = atob(arr[arr.length - 1]);
-    var n = base64Data.length;
-    var bytes = new Uint8Array(n);
-    while (n--) {
-      bytes[n] = base64Data.charCodeAt(n);
-    }
-    return {
-      mimetype,
-      dataURL,
-      bytes,
-    };
   }
 
   /**

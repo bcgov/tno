@@ -4,6 +4,7 @@ import { FaRegQuestionCircle } from 'react-icons/fa';
 import { MdClose } from 'react-icons/md';
 
 import { Col, Row } from '@/shared/components/flex';
+import { SafeHtml } from '@/shared/components/safe-html';
 import { Button } from '@/subscriber/components/button';
 
 import * as styled from './styled';
@@ -80,7 +81,7 @@ export const Modal: React.FC<IModalProps> = ({
                 )}
                 <Col alignItems="flex-start" className="modal-body">
                   {typeof body === 'string' ? (
-                    <div dangerouslySetInnerHTML={{ __html: body as any }}></div>
+                    <SafeHtml html={body} profile="article" />
                   ) : (
                     (body ?? children)
                   )}

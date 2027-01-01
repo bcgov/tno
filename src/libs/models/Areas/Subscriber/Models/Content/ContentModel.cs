@@ -268,6 +268,7 @@ public class ContentModel : AuditColumnsModel
     #region Methods
     /// <summary>
     /// Explicit cast to entity.
+    /// File references are not copied to the entity: they are created by the services that store the files.
     /// </summary>
     /// <param name="model"></param>
     public static explicit operator Entities.Content(ContentModel model)
@@ -302,7 +303,6 @@ public class ContentModel : AuditColumnsModel
         entity.ActionsManyToMany.AddRange(model.Actions.Select(a => a.ToEntity(entity.Id)));
         entity.TopicsManyToMany.AddRange(model.Topics.Select(c => c.ToEntity(entity.Id)));
         entity.TagsManyToMany.AddRange(model.Tags.Select(t => t.ToEntity(entity.Id)));
-        entity.FileReferences.AddRange(model.FileReferences.Select(f => f.ToEntity(entity.Id)));
         entity.Labels.AddRange(model.Labels.Select(f => f.ToEntity(entity.Id)));
         entity.TonePoolsManyToMany.AddRange(model.TonePools.Select(tp => tp.ToEntity(entity.Id)));
         entity.Quotes.AddRange(model.Quotes.Select(f => f.ToEntity(entity.Id)));

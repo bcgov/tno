@@ -61,6 +61,17 @@ The simplest way to update the database requires the following steps.
 - Run the `bash do oc db-connect -e test` command in the repository root.
 - Run the `bash do db-apply` command from the repository root.
 
+### Charts key
+
+The charts service (`charts-api`) and its callers (`api`, `api-services` and `reporting`) read the
+key from the secret `charts-api`, key `API_KEY`, which must be at least 32 characters. The secret
+must exist in the namespace before any of them is deployed. No command in this repository creates
+it. Roll out in this order:
+
+1. Create the `charts-api` secret.
+2. Deploy the callers: `api`, `api-services` and `reporting`.
+3. Deploy `charts-api`.
+
 Deploy the services below.
 
 ```bash

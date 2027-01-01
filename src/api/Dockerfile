@@ -4,7 +4,7 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 # RUN apt-get update --fix-missing && apt-get -y upgrade
 # RUN apt -y install curl libc6-dev libgdiplus ffmpeg
 # RUN apt-get clean
-RUN apt-get update && apt-get install -y --no-install-recommends curl && apt-get clean && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 EXPOSE 443 8080
 

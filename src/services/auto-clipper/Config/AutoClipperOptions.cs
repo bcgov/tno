@@ -30,6 +30,51 @@ public class AutoClipperOptions : ServiceOptions
     /// </summary>
     public int MaxStoriesFromClip { get; set; } = 5;
 
+    #region FFmpeg configuration
+    /// <summary>
+    /// The default for 'ClipTimeoutMinutes'.
+    /// </summary>
+    public const int DefaultClipTimeoutMinutes = 15;
+
+    /// <summary>
+    /// The default for 'NormalizeTimeoutMinutes'.
+    /// </summary>
+    public const int DefaultNormalizeTimeoutMinutes = 30;
+
+    /// <summary>
+    /// get/set - The ffmpeg executable.
+    /// </summary>
+    public string FFmpegPath { get; set; } = "ffmpeg";
+
+    /// <summary>
+    /// get/set - The longest time ffmpeg may take to create one clip, in minutes. A value below 1 uses the default.
+    /// </summary>
+    public int ClipTimeoutMinutes { get; set; } = DefaultClipTimeoutMinutes;
+
+    /// <summary>
+    /// get/set - The longest time ffmpeg may take to convert the source audio for transcription, in minutes. A value below 1 uses the default.
+    /// </summary>
+    public int NormalizeTimeoutMinutes { get; set; } = DefaultNormalizeTimeoutMinutes;
+
+    /// <summary>
+    /// The time limit for creating one clip.
+    /// </summary>
+    /// <returns></returns>
+    public virtual TimeSpan GetClipTimeout()
+    {
+        return TimeSpan.FromMinutes(ClipTimeoutMinutes < 1 ? DefaultClipTimeoutMinutes : ClipTimeoutMinutes);
+    }
+
+    /// <summary>
+    /// The time limit for converting the source audio for transcription.
+    /// </summary>
+    /// <returns></returns>
+    public virtual TimeSpan GetNormalizeTimeout()
+    {
+        return TimeSpan.FromMinutes(NormalizeTimeoutMinutes < 1 ? DefaultNormalizeTimeoutMinutes : NormalizeTimeoutMinutes);
+    }
+    #endregion
+
     #region Azure Speech Service configuration
     /// <summary>
     /// get/set - The API key to use Azure Speech services.

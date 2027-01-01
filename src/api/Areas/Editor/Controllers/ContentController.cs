@@ -548,8 +548,8 @@ public class ContentController : ControllerBase
         {
             try
             {
-                var filePath = Path.Combine(_storageOptions.GetUploadPath(), updatedFileReference.Path);
-                var duration = await FfmpegHelper.GetVideoDurationAsync(filePath);
+                var filePath = StoragePath.Resolve(_storageOptions.GetUploadPath(), updatedFileReference.Path);
+                var duration = await FfmpegHelper.GetVideoDurationAsync(filePath, _storageOptions);
                 updatedFileReference.RunningTime = (int)Math.Round(duration * 1000);
                 await _fileReferenceService.UpdateAsync(updatedFileReference);
             }
@@ -645,14 +645,17 @@ public class ContentController : ControllerBase
         {
             var configuration = _connection.GetConfiguration(dataLocation.Connection);
             var locationPath = configuration.GetDictionaryJsonValue<string>("path") ?? "";
+            // A location without a configured path resolves relative paths from the working directory.
+            // The same root is checked here and passed to the file reference service.
+            var rootPath = String.IsNullOrEmpty(locationPath) ? "." : locationPath;
 
-            var safePath = Path.Combine(locationPath, path);
+            var safePath = StoragePath.Resolve(rootPath, path);
             if (!safePath.FileExists()) throw new NoContentException("File does not exist");
 
             var file = new FileInfo(safePath);
             // If the content has a file reference, then update it.  Otherwise, add one.
-            if (content.FileReferences.Any()) _fileReferenceService.Attach(content, file, locationPath);
-            else _fileReferenceService.Attach(new ContentFileReference(content, file), locationPath);
+            if (content.FileReferences.Any()) _fileReferenceService.Attach(content, file, rootPath);
+            else _fileReferenceService.Attach(new ContentFileReference(content, file), rootPath);
 
             if (_workOrderHelper.ShouldAutoTranscribe(content.Id)) await _workOrderHelper.RequestTranscriptionAsync(content.Id);
 
@@ -661,7 +664,7 @@ public class ContentController : ControllerBase
         }
         else if (dataLocation?.Connection == null)
         {
-            var safePath = Path.Combine(_storageOptions.GetUploadPath(), path);
+            var safePath = StoragePath.Resolve(_storageOptions.GetUploadPath(), path);
             if (!safePath.FileExists()) throw new NoContentException("File does not exist");
 
             var file = new FileInfo(safePath);

@@ -15,6 +15,7 @@ using TNO.API.Models;
 using TNO.API.Models.SignalR;
 using TNO.Core.Exceptions;
 using TNO.Core.Extensions;
+using TNO.Core.Html;
 using TNO.Core.Storage;
 using TNO.DAL.Config;
 using TNO.DAL.Extensions;
@@ -199,6 +200,8 @@ public class ContentController : ControllerBase
     /// anonymous and linked from emails, so a disallowed type and a stale path are both routine and
     /// would otherwise log a stack trace per request. 404 also declines to tell an anonymous caller
     /// whether the path exists.
+    /// The path is resolved under the upload directory; a path that does not stay within it is
+    /// answered with 404 as well.
     /// </summary>
     /// <param name="path"></param>
     /// <returns></returns>
@@ -210,18 +213,19 @@ public class ContentController : ControllerBase
     [SwaggerOperation(Tags = new[] { "Content" })]
     public IActionResult AnonymousDownloadFile(string path)
     {
-        var ext = Path.GetExtension(path).TrimStart('.');
-        if (!_storageOptions.AllowAnonymousDownloadFileTypes.Any(value => String.Equals(value, ext, StringComparison.OrdinalIgnoreCase)))
+        if (!IsAnonymousDownloadFileType(path))
         {
-            _logger.LogDebug("Anonymous download refused for file type '{ext}': {path}", ext, path);
+            _logger.LogDebug("Anonymous download refused for the file type.");
             return NotFound();
         }
 
         path = String.IsNullOrWhiteSpace(path) ? "" : HttpUtility.UrlDecode(path).MakeRelativePath();
-        var safePath = Path.Combine(_storageOptions.GetUploadPath(), path);
-        if (!safePath.FileExists() && !safePath.DirectoryExists())
+        var safePath = ResolveUploadPath(path);
+
+        // The file type is checked again on the resolved path, which is the file that is opened.
+        if (safePath == null || !IsAnonymousDownloadFileType(safePath) || !safePath.FileExists())
         {
-            _logger.LogDebug("Anonymous download requested a file that does not exist: {path}", path);
+            _logger.LogDebug("Anonymous download requested a file that is not available.");
             return NotFound();
         }
 
@@ -232,6 +236,8 @@ public class ContentController : ControllerBase
 
     /// <summary>
     /// Stream the file for the specified path.
+    /// The path is a storage key relative to the upload directory.
+    /// A path that is not relative, or that does not stay within the upload directory, is answered with 404.
     /// </summary>
     /// <param name="path"></param>
     /// <returns></returns>
@@ -239,11 +245,21 @@ public class ContentController : ControllerBase
     [ProducesResponseType(typeof(FileStreamResult), (int)HttpStatusCode.OK)]
     [ProducesResponseType(typeof(FileStreamResult), (int)HttpStatusCode.PartialContent)]
     [ProducesResponseType((int)HttpStatusCode.BadRequest)]
+    [ProducesResponseType((int)HttpStatusCode.NotFound)]
     [SwaggerOperation(Tags = new[] { "Content" })]
     public async Task<IActionResult> StreamAsync([FromQuery] string path)
     {
 
         path = string.IsNullOrWhiteSpace(path) ? "" : HttpUtility.UrlDecode(path).MakeRelativePath();
+
+        // The same value is the S3 key and the local path, so it must be relative and stay below the location it is joined to.
+        var safePath = StoragePath.IsSafeRelative(path) ? ResolveUploadPath(path) : null;
+        if (safePath == null)
+        {
+            _logger.LogDebug("Stream requested a path that is not within the upload directory.");
+            return NotFound();
+        }
+
         //find file from s3
         var stream = await _s3StorageService.DownloadFromS3Async(path);
         if (stream != null)
@@ -251,8 +267,6 @@ public class ContentController : ControllerBase
             return File(stream, "application/octet-stream");
         }
         //find file from local
-        var safePath = Path.Combine(_storageOptions.GetUploadPath(), path);
-
         if (!safePath.FileExists()) throw new NoContentException("File does not exist");
 
         var info = new ItemModel(safePath);
@@ -263,6 +277,9 @@ public class ContentController : ControllerBase
 
     /// <summary>
     /// Add the new content to the database.
+    /// Content is added without files: a request that includes file references is answered with 400.
+    /// The body and summary, and the body and summary of each version, are saved as the rich text policy returns them.
+    /// The headline and byline are saved as given.
     /// </summary>
     /// <param name="model"></param>
     /// <returns></returns>
@@ -273,9 +290,21 @@ public class ContentController : ControllerBase
     [SwaggerOperation(Tags = new[] { "Content" })]
     public IActionResult Add([FromBody] ContentModel model)
     {
+        // File references are created by the services that store the files, never from a request to add content.
+        if (model.FileReferences?.Any() == true)
+            return BadRequest(new ErrorResponseModel("Content cannot be added with file references.", ""));
+
         // Always make the user who created the content the owner.
         var user = _impersonate.GetCurrentUser();
         var newContent = (Entities.Content)model;
+        newContent.Body = HtmlPolicy.SanitizeRichText(newContent.Body);
+        newContent.Summary = HtmlPolicy.SanitizeRichText(newContent.Summary);
+        foreach (var version in newContent.Versions?.Values ?? Enumerable.Empty<Entities.Models.ContentVersion>())
+        {
+            if (version == null) continue;
+            version.Body = HtmlPolicy.SanitizeRichText(version.Body);
+            version.Summary = HtmlPolicy.SanitizeRichText(version.Summary);
+        }
         newContent.OwnerId = user.Id;
         newContent.PostedOn = DateTime.UtcNow;
         _contentService.RequestIndex(newContent, requestorId: user.Id);
@@ -287,6 +316,8 @@ public class ContentController : ControllerBase
     /// <summary>
     /// Update content for the specified 'id'.
     /// Only allow users to update their own content, or to add/update their own version of the content.
+    /// The body and summary, and the body and summary of each version, are saved as the rich text policy returns them.
+    /// The headline and byline are saved as given.
     /// </summary>
     /// <param name="model"></param>
     /// <returns></returns>
@@ -299,6 +330,15 @@ public class ContentController : ControllerBase
     {
         var user = _impersonate.GetCurrentUser();
         var content = _contentService.FindById(model.Id) ?? throw new NoContentException("Content does not exist");
+
+        model.Body = HtmlPolicy.SanitizeRichText(model.Body);
+        model.Summary = HtmlPolicy.SanitizeRichText(model.Summary);
+        foreach (var version in model.Versions?.Values ?? Enumerable.Empty<Entities.Models.ContentVersion>())
+        {
+            if (version == null) continue;
+            version.Body = HtmlPolicy.SanitizeRichText(version.Body);
+            version.Summary = HtmlPolicy.SanitizeRichText(version.Summary);
+        }
 
         if (content.OwnerId == user.Id)
         {
@@ -445,6 +485,36 @@ public class ContentController : ControllerBase
         };
         await _kafkaMessenger.SendMessageAsync(_kafkaOptions.NotificationTopic, request);
         return new JsonResult(new NotificationModel(notification, _serializerOptions));
+    }
+    #endregion
+
+    #region Helpers
+    /// <summary>
+    /// Determine whether the extension of the specified path is one of the file types that can be downloaded anonymously.
+    /// </summary>
+    /// <param name="path"></param>
+    /// <returns></returns>
+    private bool IsAnonymousDownloadFileType(string? path)
+    {
+        var ext = Path.GetExtension(path)?.TrimStart('.');
+        return _storageOptions.AllowAnonymousDownloadFileTypes.Any(value => String.Equals(value, ext, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Resolve the specified path under the upload directory.
+    /// </summary>
+    /// <param name="path"></param>
+    /// <returns>The full path, or null when the path does not stay within the upload directory.</returns>
+    private string? ResolveUploadPath(string path)
+    {
+        try
+        {
+            return StoragePath.Resolve(_storageOptions.GetUploadPath(), path);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
     #endregion
 }

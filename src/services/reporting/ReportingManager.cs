@@ -17,6 +17,7 @@ using TNO.Services.Managers;
 using TNO.Services.Reporting.Config;
 using TNO.Services.Reporting.Models;
 using TNO.TemplateEngine;
+using TNO.TemplateEngine.Config;
 using TNO.TemplateEngine.Converters;
 using TNO.TemplateEngine.Models;
 using TNO.TemplateEngine.Models.Reports;
@@ -36,6 +37,7 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
     private readonly JsonSerializerOptions _serializationOptions;
     private readonly ClaimsPrincipal _user;
     private readonly ReportProcessingWatchdog _watchdog;
+    private readonly string? _subscriberAppUrl;
     static readonly ReportDistributionFormat[] LinkOnlyFormats = new[] { ReportDistributionFormat.LinkOnly, ReportDistributionFormat.ReceiveBoth };
     static readonly ReportDistributionFormat[] FullTextFormats = new[] { ReportDistributionFormat.FullText, ReportDistributionFormat.ReceiveBoth };
     static readonly ReportStatus[] _successfulEmailStatuses = new[] { ReportStatus.Accepted, ReportStatus.Completed };
@@ -75,6 +77,7 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
     /// <param name="reportOptions"></param>
     /// <param name="logger"></param>
     /// <param name="timeProvider">Optional monotonic clock for processing deadlines.</param>
+    /// <param name="templateOptions">The template options, which hold the subscriber app URL the report links are built from.</param>
     public ReportingManager(
         IKafkaListener<string, ReportRequestModel> listener,
         IApiService api,
@@ -85,10 +88,12 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
         IOptions<JsonSerializerOptions> serializationOptions,
         IOptions<ReportingOptions> reportOptions,
         ILogger<ReportingManager> logger,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IOptions<TemplateOptions>? templateOptions = null)
         : base(api, chesService, chesOptions, reportOptions, logger)
     {
         _user = user;
+        _subscriberAppUrl = templateOptions?.Value.SubscriberAppUrl?.ToString();
         _watchdog = new ReportProcessingWatchdog(reportOptions.Value, timeProvider);
         this.ReportEngine = reportEngine;
         _serializationOptions = serializationOptions.Value;
@@ -1137,6 +1142,28 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
     }
 
     /// <summary>
+    /// Request a link grant for one send of the report instance.
+    /// When the request fails the emails are sent without it, and their links ask the reader to sign in.
+    /// </summary>
+    /// <param name="report"></param>
+    /// <param name="instanceId"></param>
+    /// <returns>The grant token, or null when no grant was issued.</returns>
+    private async Task<string?> AddLinkGrantAsync(API.Areas.Services.Models.Report.ReportModel report, long instanceId)
+    {
+        try
+        {
+            var grant = await this.Api.AddReportLinkGrantAsync(instanceId);
+            if (!String.IsNullOrWhiteSpace(grant?.Token)) return grant.Token;
+            this.Logger.LogError("No link grant was issued, the report links will ask for sign-in. Report:{name} ReportId:{reportId} InstanceId:{instanceId}", report.Name, report.Id, instanceId);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Failed to request a link grant, the report links will ask for sign-in. Report:{name} ReportId:{reportId} InstanceId:{instanceId}", report.Name, report.Id, instanceId);
+        }
+        return null;
+    }
+
+    /// <summary>
     /// Send report out by email to all subscribers and their configured formats (link and/or full body).
     /// </summary>
     /// <param name="request"></param>
@@ -1193,6 +1220,22 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
                     instance.SentOn = DateTime.UtcNow; // We track when it was sent, even if it failed.
                 // The output is correct at this point, so a retry of anything that fails from here on reuses it.
                 SetOutputInstanceId(request, instance.Id);
+            }
+
+            // Each send gets its own link grant, so the links in these emails open the instance without signing in.
+            // Only the emailed copies carry the grant; the body saved to the instance does not.
+            if ((sendLinkOnly || sendFullText) && instance?.Id > 0 && String.IsNullOrWhiteSpace(_subscriberAppUrl))
+            {
+                this.Logger.LogWarning("The subscriber app URL is not configured, the emailed report links will not carry a link grant and will ask for sign-in. Report:{name} ReportId:{reportId} InstanceId:{instanceId}", report.Name, report.Id, instance.Id);
+            }
+            else if ((sendLinkOnly || sendFullText) && instance?.Id > 0)
+            {
+                var token = await AddLinkGrantAsync(report, instance.Id);
+                if (token != null)
+                {
+                    linkBody = LinkGrantUrl.Apply(linkBody, _subscriberAppUrl, instance.Id, token);
+                    fullBody = LinkGrantUrl.Apply(fullBody, _subscriberAppUrl, instance.Id, token);
+                }
             }
 
             if (sendLinkOnly)
@@ -1382,10 +1425,7 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
                     }
                     updateUserReportInstances.Add(userReportInstance);
                 }
-                var toEmails = String.Join(",", users.Select(u => u.To));
-                var ccEmails = String.Join(",", users.SelectMany(u => u.CC.Select(v => v.To)));
-                var bccEmails = String.Join(",", users.SelectMany(u => u.BCC.Select(v => v.To)));
-                this.Logger.LogDebug("Saving email responses.  reportId:{reportId}, InstanceId:{instanceId}, Status:{status}, To:{to}, CC:{cc}, BCC:{bcc}", report.Id, instance.Id, status, toEmails, ccEmails, bccEmails);
+                this.Logger.LogDebug("Saving email responses.  reportId:{reportId}, InstanceId:{instanceId}, Status:{status}, To:{toCount}, CC:{ccCount}, BCC:{bccCount}", report.Id, instance.Id, status, users.Count(), users.Sum(u => u.CC.Length), users.Sum(u => u.BCC.Length));
                 await this.Api.AddOrUpdateUserReportInstancesAsync(updateUserReportInstances);
             }
         };
@@ -1556,7 +1596,7 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
         }
         else
         {
-            this.Logger.LogError("Email address is invalid {email}", email);
+            this.Logger.LogError("Email address is invalid, userId:{userId}", userId);
         }
 
         return (to.Distinct(), cc.Distinct(), bcc.Distinct());
@@ -1740,7 +1780,7 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
                 failureCount++;
                 var retryCount = 0;
                 var allUsers = new[] { user }.Concat(user.CC.Concat(user.BCC)).Distinct();
-                var allEmails = String.Join(", ", allUsers.Select(u => u.To));
+                var recipientCount = allUsers.Count();
                 while (true)
                 {
                     try
@@ -1785,7 +1825,7 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
                             break;
                         }
                         else
-                            this.Logger.LogError(ex, "Failed to send report to CHES. ReportId:{report}, InstanceId:{instance}, Emails:{emails}", request.ReportId, request.ReportInstanceId, allEmails);
+                            this.Logger.LogError(ex, "Failed to send report to CHES. ReportId:{report}, InstanceId:{instance}, Recipients:{recipientCount}", request.ReportId, request.ReportInstanceId, recipientCount);
 
                         // Wait before trying again.
                         await Task.Delay(this.Options.RetryDelayMS);
@@ -1808,7 +1848,7 @@ public class ReportingManager : ServiceManager<ReportingOptions>, IServiceHealth
                             break;
                         }
                         else
-                            this.Logger.LogError(ex, "Failed to send report to CHES. ReportId:{report}, InstanceId:{instance}, Emails:{emails}", request.ReportId, request.ReportInstanceId, allEmails);
+                            this.Logger.LogError(ex, "Failed to send report to CHES. ReportId:{report}, InstanceId:{instance}, Recipients:{recipientCount}", request.ReportId, request.ReportInstanceId, recipientCount);
 
                         // Wait before trying again.
                         await Task.Delay(this.Options.RetryDelayMS);

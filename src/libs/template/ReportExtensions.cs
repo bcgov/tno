@@ -677,10 +677,11 @@ public static partial class ReportExtensions
     }
 
     /// <summary>
-    /// Provides a javascript lambda function that will apply the correct colour in the sequence based on the value in the dataset.
+    /// Provides a sentiment marker as a JSON string, so that each value in the dataset is given the
+    /// colour of its sentiment (see <see cref="API.Models.Charts.ChartColors"/>).
     /// </summary>
-    /// <param name="colors"></param>
-    /// <returns></returns>
+    /// <param name="colors">The positive, neutral and negative colours.</param>
+    /// <returns>A JSON string fragment.</returns>
     public static string GetSentimentColorScript(string[]? colors)
     {
         return API.Models.Charts.ChartColors.GetSentimentColorScript(colors);
@@ -694,7 +695,7 @@ public static partial class ReportExtensions
     /// <param name="dataset"></param>
     /// <param name="datasetName"></param>
     /// <param name="datasetValueProp"></param>
-    /// <returns></returns>
+    /// <returns>A JSON fragment.</returns>
     public static string? GetColors(string[]? colors, int index, string dataset, string datasetName, string datasetValueProp)
     {
         return API.Models.Charts.ChartColors.GetColors(colors, index, dataset, datasetName, datasetValueProp);

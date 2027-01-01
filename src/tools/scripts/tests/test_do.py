@@ -276,3 +276,88 @@ PY
             for args in [('docker', 'up'), ('podman', 'down'), ('oc', 'release'),
                          ('db-add',), ('db-script',), ('setup',), ('move',), ('worktree',)]:
                 self.assertEqual(self.run_do(*args, flag), [], args)
+
+
+class SetupChartsKey(unittest.TestCase):
+    """gen-env-files.sh writes one charts caller key to the charts service and its callers."""
+
+    FILES = {'src/charts-api/.env': 'CHARTS_API_KEY',
+             'src/api/.env': 'Charts__ApiKey',
+             'src/services/reporting/.env': 'Charts__ApiKey'}
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='tno setup ')
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        scripts = self.root / 'src/tools/scripts'
+        scripts.mkdir(parents=True)
+        for name in ('variables.sh', 'gen-env-files.sh'):
+            shutil.copy(ROOT / 'src/tools/scripts' / name, scripts)
+        text = (ROOT / 'src/tools/scripts/gen-env-files.sh').read_text(encoding='utf-8')
+        self.targets = sorted({line.split('>> ./', 1)[1].split()[0]
+                               for line in text.splitlines() if '>> ./' in line})
+        for target in self.targets:
+            (self.root / target).parent.mkdir(parents=True, exist_ok=True)
+        # Answers for the prompts variables.sh makes when these files are missing.
+        self.write('dependencies/keycloak/.env', 'KEYCLOAK_ADMIN=admin\nKEYCLOAK_ADMIN_PASSWORD=local\n')
+        self.write('dependencies/postgres/docker/.env', 'POSTGRES_USER=admin\nPOSTGRES_PASSWORD=local\n')
+
+    def write(self, path, text):
+        (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / path).write_text(text, encoding='utf-8', newline='\n')
+
+    def setup(self):
+        result = subprocess.run([os.environ.get('DO_TEST_BASH', 'bash'), 'src/tools/scripts/gen-env-files.sh'],
+                                cwd=self.root, input='', capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def snapshot(self):
+        return {p.relative_to(self.root).as_posix(): p.read_bytes()
+                for p in self.root.rglob('.env') if p.is_file()}
+
+    def keys(self):
+        values = []
+        for path, key in self.FILES.items():
+            lines = [l for l in (self.root / path).read_text(encoding='utf-8').splitlines() if l.startswith(key + '=')]
+            self.assertEqual(len(lines), 1, path)
+            values.append(lines[0].split('=', 1)[1])
+        return values
+
+    def test_existing_files_gain_only_the_key_line_once(self):
+        for target in self.targets:
+            if not (self.root / target).exists():
+                self.write(target, 'EXISTING=1\n')
+        self.write('src/api/.env', 'Charts__Url=http://charts:8080\n# Charts__ApiKey=\n')
+        self.write('src/charts-api/.env', 'PORT=8080')  # no final newline
+        before = self.snapshot()
+        self.setup()
+        after = self.snapshot()
+        self.assertEqual(sorted(k for k in after if after[k] != before[k]), sorted(self.FILES))
+        self.assertEqual(sorted(after), sorted(before))
+        values = self.keys()
+        self.assertEqual(len(set(values)), 1)
+        self.assertGreaterEqual(len(values[0]), 32)
+        for path, key in self.FILES.items():
+            expected = before[path].decode('utf-8')
+            expected += '' if expected.endswith('\n') else '\n'
+            self.assertEqual(after[path].decode('utf-8'), expected + key + '=' + values[0] + '\n', path)
+        self.setup()
+        self.assertEqual(self.snapshot(), after)
+
+    def test_fresh_setup_writes_the_key_in_new_files(self):
+        output = self.setup()
+        values = self.keys()
+        self.assertEqual(len(set(values)), 1)
+        self.assertGreaterEqual(len(values[0]), 32)
+        self.assertNotIn(values[0], output)
+        first = self.snapshot()
+        self.setup()
+        self.assertEqual(self.snapshot(), first)
+
+    def test_existing_charts_key_is_reused(self):
+        value = 'k' * 40
+        self.write('src/charts-api/.env', 'PORT=8080\nCHARTS_API_KEY=' + value + '\n')
+        self.write('src/api/.env', 'Charts__Url=http://charts:8080\n')
+        self.setup()
+        self.assertEqual(self.keys(), [value] * 3)

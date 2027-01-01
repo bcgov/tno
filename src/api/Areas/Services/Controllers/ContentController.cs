@@ -13,6 +13,7 @@ using TNO.API.Config;
 using TNO.API.Helpers;
 using TNO.API.Models;
 using TNO.Core.Extensions;
+using TNO.Core.Storage;
 using TNO.DAL.Config;
 using TNO.DAL.Services;
 using TNO.Entities;
@@ -448,7 +449,7 @@ public class ContentController : ControllerBase
         var fileReference = _fileReferenceService.FindByContentId(id).FirstOrDefault();
         if (fileReference == null) return result;
 
-        var safePath = Path.Combine(
+        var safePath = StoragePath.Resolve(
             _storageOptions.GetUploadPath(),
             HttpUtility.UrlDecode(fileReference.Path).MakeRelativePath());
         if (!safePath.FileExists()) return result;

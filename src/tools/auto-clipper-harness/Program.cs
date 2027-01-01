@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using AutoClipperHarness;
+using TNO.Core.Processes;
 using TNO.Services.AutoClipper.Audio;
 using TNO.Services.AutoClipper.Azure;
 using TNO.Services.AutoClipper.Config;
@@ -121,8 +122,8 @@ if (string.Equals(provider, "azure_video_indexer", StringComparison.OrdinalIgnor
 else
 {
     // Use Azure Speech (default) - requires audio normalization
-    var audioNormalizer = new AudioNormalizer(loggerFactory.CreateLogger<AudioNormalizer>());
-    var workingFile = await audioNormalizer.NormalizeAsync(input, sampleRate);
+    var audioNormalizer = new AudioNormalizer(Options.Create(new AutoClipperOptions()), loggerFactory.CreateLogger<AudioNormalizer>());
+    var workingFile = await audioNormalizer.NormalizeAsync(Path.GetFullPath(input), sampleRate);
 
     var options = Options.Create(new AutoClipperOptions
     {
@@ -335,30 +336,15 @@ static string FormatTimestamp(TimeSpan value) => string.Format("{0:00}:{1:00}:{2
 static async Task<string> CreateClipFileAsync(string srcFile, string outputDir, TimeSpan start, TimeSpan end, int index)
 {
     Directory.CreateDirectory(outputDir);
-    var dest = Path.Combine(outputDir, $"clip_{index:00}{Path.GetExtension(srcFile)}");
+    var source = Path.GetFullPath(srcFile);
+    var dest = Path.GetFullPath(Path.Combine(outputDir, $"clip_{index:00}{Path.GetExtension(srcFile)}"));
     var durationSeconds = Math.Max(1, (end - start).TotalSeconds);
-    var process = new System.Diagnostics.Process();
-    if (IsWindows())
-    {
-        process.StartInfo.FileName = "cmd";
-        process.StartInfo.Arguments = $"/c ffmpeg -y -ss {start.TotalSeconds:0.###} -i \"{srcFile}\" -t {durationSeconds:0.###} -c copy \"{dest}\"";
-    }
-    else
-    {
-        process.StartInfo.FileName = "/bin/sh";
-        process.StartInfo.Arguments = $"-c \"ffmpeg -y -ss {start.TotalSeconds:0.###} -i '{srcFile}' -t {durationSeconds:0.###} -c copy '{dest}' 2>&1\"";
-    }
-    process.StartInfo.UseShellExecute = false;
-    process.StartInfo.RedirectStandardOutput = true;
-    process.StartInfo.CreateNoWindow = true;
-    process.Start();
-    var output = await process.StandardOutput.ReadToEndAsync();
-    await process.WaitForExitAsync();
-    if (process.ExitCode != 0) throw new InvalidOperationException($"ffmpeg failed: {output}");
+    var ffmpegOptions = new AutoClipperOptions();
+    var arguments = FfmpegArguments.AutoClip(source, start.TotalSeconds, durationSeconds, dest);
+    var result = await ProcessRunner.RunAsync(ffmpegOptions.FFmpegPath, arguments, new ProcessRunOptions { Timeout = ffmpegOptions.GetClipTimeout() });
+    if (result.ExitCode != 0) throw new InvalidOperationException($"ffmpeg failed: {result.StandardError}");
     return dest;
 }
-
-static bool IsWindows() => OperatingSystem.IsWindows();
 
 
 

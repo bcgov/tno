@@ -10,6 +10,7 @@ import {
   Loading,
   Modal,
   Row,
+  SafeHtml,
   Settings,
   Show,
   useModal,
@@ -101,14 +102,8 @@ const AVOverviewPreview: React.FC = () => {
       </Show>
       <Show visible={!isLoading}>
         <Col className="preview-report">
-          <div
-            className="preview-subject"
-            dangerouslySetInnerHTML={{ __html: view?.subject ?? '' }}
-          ></div>
-          <div
-            className="preview-body"
-            dangerouslySetInnerHTML={{ __html: view?.body ?? '' }}
-          ></div>
+          <SafeHtml className="preview-subject" html={view?.subject ?? ''} profile="document" />
+          <SafeHtml className="preview-body" html={view?.body ?? ''} profile="document" />
         </Col>
       </Show>
       <Modal

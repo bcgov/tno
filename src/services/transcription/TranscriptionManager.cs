@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text;
 using System.Text.RegularExpressions;
 using Confluent.Kafka;
@@ -10,6 +11,7 @@ using TNO.Ches;
 using TNO.Ches.Configuration;
 using TNO.Core.Exceptions;
 using TNO.Core.Extensions;
+using TNO.Core.Processes;
 using TNO.Core.Storage;
 using TNO.Entities;
 using TNO.Kafka;
@@ -32,6 +34,15 @@ public class TranscriptionManager : ServiceManager<TranscriptionOptions>
     private readonly WorkOrderStatus[] _ignoreWorkOrders = new WorkOrderStatus[] { WorkOrderStatus.Completed, WorkOrderStatus.Cancelled };
     private int _retries = 0;
 
+    /// <summary>
+    /// The name, without its extension, of a file downloaded into a job's temporary directory.
+    /// </summary>
+    private const string SourceFileName = "source";
+
+    /// <summary>
+    /// The name of the audio file extracted into a job's temporary directory.
+    /// </summary>
+    private const string AudioFileName = "audio.mp3";
     #endregion
 
     #region Properties
@@ -198,7 +209,7 @@ public class TranscriptionManager : ServiceManager<TranscriptionOptions>
     /// </summary>
     /// <param name="result"></param>
     /// <returns></returns>
-    private async Task HandleMessageAsync(ConsumeResult<string, TranscriptRequestModel> result)
+    protected async Task HandleMessageAsync(ConsumeResult<string, TranscriptRequestModel> result)
     {
         try
         {
@@ -271,178 +282,219 @@ public class TranscriptionManager : ServiceManager<TranscriptionOptions>
     }
 
     /// <summary>
-    /// Clean up temp files that are downloaded from s3 or generated from downloaded s3 file
+    /// Create a temporary directory that only one job uses.
     /// </summary>
-    /// <param name="files"></param>
-    private void CleanupS3Files(params string[] files)
+    /// <returns>The absolute path of the directory.</returns>
+    private string CreateJobDirectory()
     {
-        foreach (var file in files)
+        return Directory.CreateDirectory(Path.Combine(GetTempDirectory(), Guid.NewGuid().ToString("N"))).FullName;
+    }
+
+    /// <summary>
+    /// Remove a job's temporary directory and the files in it.
+    /// </summary>
+    /// <param name="jobDirectory">The directory, or null when the job did not need one.</param>
+    private void RemoveJobDirectory(string? jobDirectory)
+    {
+        if (jobDirectory == null) return;
+        try
         {
-            if (File.Exists(file))
-            {
-                File.Delete(file);
-            }
+            if (Directory.Exists(jobDirectory)) Directory.Delete(jobDirectory, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this.Logger.LogError(ex, "Temporary directory could not be removed.  Path: {path}", jobDirectory);
         }
     }
 
     /// <summary>
-    /// Download S3 files
+    /// Download a file from S3 into the job's temporary directory.
     /// </summary>
-    /// <param name="s3Path"></param>
-    /// <returns></returns>
-    private async Task<string> DownloadS3File(string? s3Path)
+    /// <param name="s3Path">The S3 key of the file.</param>
+    /// <param name="jobDirectory">The job's temporary directory.</param>
+    /// <returns>The absolute path of the downloaded file, or null when it could not be downloaded.</returns>
+    private async Task<string?> DownloadS3FileAsync(string s3Path, string jobDirectory)
     {
-        if (!string.IsNullOrEmpty(s3Path))
+        await using var s3FileStream = await _s3StorageService.DownloadFromS3Async(s3Path);
+        if (s3FileStream == null)
         {
-            var tempDir = GetTempDirectory();
-            var s3FileStream = await _s3StorageService.DownloadFromS3Async(s3Path);
-            if (s3FileStream != null)
-            {
-                var fileName = Path.GetFileName(s3Path);
-                var tmpFilePath = Path.Combine(tempDir, fileName);
-                if (File.Exists(tmpFilePath))
-                {
-                    File.Delete(tmpFilePath);
-                }
+            this.Logger.LogError("Cannot download file {path} from S3", s3Path);
+            return null;
+        }
 
-                using (var fileStream = new FileStream(tmpFilePath, FileMode.Create, FileAccess.Write))
-                {
-                    s3FileStream.CopyTo(fileStream);
-                    this.Logger.LogDebug($"S3 file {s3Path} is downloaded to: {tmpFilePath}");
-                    return tmpFilePath;
-                }
-            }
-            else
-            {
-                this.Logger.LogError($"Cannot download file {s3Path} from S3");
-            }
-        }
+        // The file keeps the extension of its key, which decides whether its audio is extracted.
+        var filePath = Path.Combine(jobDirectory, $"{SourceFileName}{Path.GetExtension(s3Path)}");
+        await using var fileStream = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write);
+        await s3FileStream.CopyToAsync(fileStream);
+        this.Logger.LogDebug("S3 file {path} is downloaded to: {file}", s3Path, filePath);
+        return filePath;
+    }
+
+    /// <summary>
+    /// Determine whether the request has work to do: the content is not approved and its work order is neither completed nor cancelled.
+    /// The work order of approved content is cancelled.
+    /// </summary>
+    /// <param name="request"></param>
+    /// <param name="content"></param>
+    /// <returns>Whether the content is to be transcribed.</returns>
+    private async Task<bool> IsTranscriptionWantedAsync(TranscriptRequestModel request, ContentModel content)
+    {
+        API.Areas.Services.Models.WorkOrder.WorkOrderModel? workOrder;
+        if (content.IsApproved)
+            workOrder = await UpdateWorkOrderAsync(request, WorkOrderStatus.Cancelled);
         else
+            workOrder = request.WorkOrderId > 0 ? await this.Api.FindWorkOrderAsync(request.WorkOrderId) : null;
+
+        if (workOrder == null)
         {
-            this.Logger.LogError("S3 file path is empty.");
+            this.Logger.LogWarning("Request ignored because it does not have a work order.  Content ID: {id}", request.ContentId);
+            return false;
         }
-        return string.Empty;
+        if (workOrder.Status == WorkOrderStatus.Cancelled)
+        {
+            this.Logger.LogWarning("Work order has been cancelled.  Content ID: {id}", request.ContentId);
+            return false;
+        }
+        return !content.IsApproved && !_ignoreWorkOrders.Contains(workOrder.Status);
     }
 
     /// <summary>
     /// Make a request to generate a transcription for the specified 'content'.
+    /// The approval of the content and the state of its work order are checked before its file is fetched or converted.
+    /// Files the job downloads or creates are kept in the job's own temporary directory, which is removed when the job ends.
     /// </summary>
     /// <param name="request"></param>
     /// <param name="content"></param>
     /// <returns></returns>
-    /// <exception cref="ArgumentException"></exception>
     private async Task UpdateTranscriptionAsync(TranscriptRequestModel request, ContentModel content)
     {
         var requestContentId = request.ContentId;
         this.Logger.LogInformation("Transcription requested.  Content ID: {Id}", requestContentId);
 
-        // TODO: Handle different storage locations.
-        // Remote storage locations may not be easily accessible by this service.
-        var contentFile = content.FileReferences.FirstOrDefault();
-        var path = contentFile?.Path;
-        var safePath = Path.Join(this.Options.VolumePath, path.MakeRelativePath());
-        var isSyncedToS3 = contentFile?.IsSyncedToS3;
-        var downloadedFile = string.Empty;
-        if (isSyncedToS3 == true)
+        if (!await IsTranscriptionWantedAsync(request, content)) return;
+
+        string? jobDirectory = null;
+        try
         {
-            safePath = contentFile?.S3Path;
-            if (!string.IsNullOrEmpty(contentFile?.S3Path))
+            // TODO: Handle different storage locations.
+            // Remote storage locations may not be easily accessible by this service.
+            var contentFile = content.FileReferences.FirstOrDefault();
+            var storedPath = contentFile?.Path;
+            string? sourceFile = null;
+            if (contentFile?.IsSyncedToS3 == true)
             {
-                downloadedFile = await DownloadS3File(contentFile?.S3Path);
-                if (!string.IsNullOrEmpty(downloadedFile))
+                storedPath = contentFile.S3Path;
+                // An S3 key must be a relative path. The file is downloaded into this job's directory.
+                if (StoragePath.IsSafeRelative(contentFile.S3Path))
                 {
-                    safePath = downloadedFile;
+                    jobDirectory = CreateJobDirectory();
+                    sourceFile = await DownloadS3FileAsync(contentFile.S3Path, jobDirectory);
                 }
-            }
-        }
-
-        if (File.Exists(safePath))
-        {
-            var destFile = safePath.Replace(Path.GetExtension(safePath), ".mp3");
-            // convert to audio if it's video file
-            var ext = Path.GetExtension(safePath)[1..].ToLower();
-            if (this.Options.ConvertToAudio.Contains(ext))
-            {
-                safePath = await Video2Audio(safePath, destFile);
-            }
-
-            if (!String.IsNullOrEmpty(safePath))
-            {
-                this.Logger.LogInformation("Validating work order.  Content ID: {Id}, Path: {file}", requestContentId, safePath);
-                var workOrder = await UpdateWorkOrderAsync(request, content.IsApproved ? WorkOrderStatus.Cancelled : WorkOrderStatus.InProgress);
-                if (workOrder?.Status == WorkOrderStatus.InProgress)
+                else
                 {
-                    var original = content.Body;
-                    var fileBytes = File.ReadAllBytes(safePath);
-                    var transcript = await RequestTranscriptionAsync(requestContentId, fileBytes); // TODO: Extract language from data source.
-
-                    // Fetch latest work order to ensure they haven't changed during transcription process.
-                    workOrder = await this.Api.FindWorkOrderAsync(workOrder.Id);
-                    if (workOrder?.Status == WorkOrderStatus.Cancelled)
-                    {
-                        this.Logger.LogWarning("Work order has been cancelled during transcription process.  Content ID: {id}, File: {path}", requestContentId, safePath);
-                    }
-                    else
-                    {
-                        // Fetch content again because it may have been updated by an external source.
-                        // This can introduce issues if the transcript has been edited as now it will overwrite what was changed.
-                        content = (await this.Api.FindContentByIdAsync(requestContentId))!;
-                        if (content != null && !String.IsNullOrWhiteSpace(transcript) && !content.IsApproved)
-                        {
-                            // The transcription may have been edited during this process and now those changes will be lost.
-                            if (String.CompareOrdinal(original, content.Body) != 0) this.Logger.LogWarning("Transcription will be overwritten.  Content ID: {Id}", requestContentId);
-
-                            content.Body = GetFormattedTranscript(transcript);
-                            await this.Api.UpdateContentAsync(content); // TODO: This can result in an editor getting a optimistic concurrency error.
-                            this.Logger.LogInformation("Transcription updated.  Content ID: {Id}", requestContentId);
-
-                            await UpdateWorkOrderAsync(request, WorkOrderStatus.Completed);
-                        }
-                        else if (content != null && content.IsApproved)
-                        {
-                            this.Logger.LogWarning("Content is approved, transcription will not be updated.  Content ID: {Id}", requestContentId);
-                            await UpdateWorkOrderAsync(request, WorkOrderStatus.Cancelled);
-                        }
-                        else if (String.IsNullOrWhiteSpace(transcript))
-                        {
-                            this.Logger.LogWarning("Content did not generate a transcript. Content ID: {Id}", requestContentId);
-                            var emptyTranscriptException = new EmptyTranscriptException(requestContentId);
-                            await UpdateWorkOrderAsync(request, WorkOrderStatus.Failed, emptyTranscriptException);
-                        }
-                        else
-                        {
-                            // The content is no longer available for some reason.
-                            this.Logger.LogError("Content no longer exists. Content ID: {Id}", requestContentId);
-                            var contentNotFoundException = new ContentNotFoundException(requestContentId);
-                            await UpdateWorkOrderAsync(request, WorkOrderStatus.Failed, contentNotFoundException);
-                        }
-                    }
-                }
-                else if (workOrder?.Status == WorkOrderStatus.Cancelled)
-                {
-                    this.Logger.LogWarning("Work order has been cancelled.  Content ID: {id}, File: {path}", requestContentId, safePath);
-                }
-                else if (workOrder == null)
-                {
-                    this.Logger.LogWarning("Request ignored because it does not have a work order.  Content ID: {id}, File: {path}", requestContentId, safePath);
-                }
-
-                if (isSyncedToS3 == true)
-                {
-                    CleanupS3Files(new string[] { downloadedFile, destFile });
+                    this.Logger.LogError("S3 file path is empty or is not a relative path.  Content ID: {Id}, Path: {path}", requestContentId, contentFile.S3Path);
                 }
             }
             else
             {
-                this.Logger.LogError("Transcription failed, path to file missing.  Content ID: {Id}, File: {path}", requestContentId, safePath);
+                try
+                {
+                    // Stored paths are resolved under the volume.
+                    sourceFile = MediaFilePlan.Resolve(this.Options.VolumePath, contentFile?.Path);
+                }
+                catch (ArgumentException ex)
+                {
+                    this.Logger.LogError("File reference does not resolve under the volume.  Content ID: {Id}, Path: {path}, Details: {details}", requestContentId, contentFile?.Path, ex.Message);
+                }
+            }
+
+            if (sourceFile == null || !File.Exists(sourceFile))
+            {
+                var missingPath = sourceFile ?? storedPath ?? "";
+                this.Logger.LogError("File does not exist for content. Content ID: {Id}, Path: {path}", requestContentId, missingPath);
+                var workOrderFailedException = new FileMissingException(requestContentId, missingPath);
+                await this.SendNoticeEmailAsync($"File missing for Content ID: {requestContentId}", workOrderFailedException);
+                await UpdateWorkOrderAsync(request, WorkOrderStatus.Failed, workOrderFailedException);
+                return;
+            }
+
+            // convert to audio if it's video file
+            var audioFile = sourceFile;
+            var ext = Path.GetExtension(sourceFile).TrimStart('.').ToLower();
+            if (this.Options.ConvertToAudio.Contains(ext))
+            {
+                jobDirectory ??= CreateJobDirectory();
+                audioFile = await ExtractAudioAsync(sourceFile, Path.Combine(jobDirectory, AudioFileName));
+            }
+
+            if (String.IsNullOrEmpty(audioFile))
+            {
+                this.Logger.LogError("Transcription failed, audio could not be extracted.  Content ID: {Id}, File: {path}", requestContentId, sourceFile);
+                return;
+            }
+
+            this.Logger.LogInformation("Validating work order.  Content ID: {Id}, Path: {file}", requestContentId, audioFile);
+            var workOrder = await UpdateWorkOrderAsync(request, WorkOrderStatus.InProgress);
+            if (workOrder?.Status == WorkOrderStatus.InProgress)
+            {
+                var original = content.Body;
+                var fileBytes = await File.ReadAllBytesAsync(audioFile);
+                var transcript = await RequestTranscriptionAsync(requestContentId, fileBytes); // TODO: Extract language from data source.
+
+                // Fetch latest work order to ensure they haven't changed during transcription process.
+                workOrder = await this.Api.FindWorkOrderAsync(workOrder.Id);
+                if (workOrder?.Status == WorkOrderStatus.Cancelled)
+                {
+                    this.Logger.LogWarning("Work order has been cancelled during transcription process.  Content ID: {id}, File: {path}", requestContentId, audioFile);
+                }
+                else
+                {
+                    // Fetch content again because it may have been updated by an external source.
+                    // This can introduce issues if the transcript has been edited as now it will overwrite what was changed.
+                    content = (await this.Api.FindContentByIdAsync(requestContentId))!;
+                    if (content != null && !String.IsNullOrWhiteSpace(transcript) && !content.IsApproved)
+                    {
+                        // The transcription may have been edited during this process and now those changes will be lost.
+                        if (String.CompareOrdinal(original, content.Body) != 0) this.Logger.LogWarning("Transcription will be overwritten.  Content ID: {Id}", requestContentId);
+
+                        content.Body = GetFormattedTranscript(transcript);
+                        await this.Api.UpdateContentAsync(content); // TODO: This can result in an editor getting a optimistic concurrency error.
+                        this.Logger.LogInformation("Transcription updated.  Content ID: {Id}", requestContentId);
+
+                        await UpdateWorkOrderAsync(request, WorkOrderStatus.Completed);
+                    }
+                    else if (content != null && content.IsApproved)
+                    {
+                        this.Logger.LogWarning("Content is approved, transcription will not be updated.  Content ID: {Id}", requestContentId);
+                        await UpdateWorkOrderAsync(request, WorkOrderStatus.Cancelled);
+                    }
+                    else if (String.IsNullOrWhiteSpace(transcript))
+                    {
+                        this.Logger.LogWarning("Content did not generate a transcript. Content ID: {Id}", requestContentId);
+                        var emptyTranscriptException = new EmptyTranscriptException(requestContentId);
+                        await UpdateWorkOrderAsync(request, WorkOrderStatus.Failed, emptyTranscriptException);
+                    }
+                    else
+                    {
+                        // The content is no longer available for some reason.
+                        this.Logger.LogError("Content no longer exists. Content ID: {Id}", requestContentId);
+                        var contentNotFoundException = new ContentNotFoundException(requestContentId);
+                        await UpdateWorkOrderAsync(request, WorkOrderStatus.Failed, contentNotFoundException);
+                    }
+                }
+            }
+            else if (workOrder?.Status == WorkOrderStatus.Cancelled)
+            {
+                this.Logger.LogWarning("Work order has been cancelled.  Content ID: {id}, File: {path}", requestContentId, audioFile);
+            }
+            else if (workOrder == null)
+            {
+                this.Logger.LogWarning("Request ignored because it does not have a work order.  Content ID: {id}, File: {path}", requestContentId, audioFile);
             }
         }
-        else
+        finally
         {
-            this.Logger.LogError($"File does not exist for content. Content ID: {requestContentId}, Path: {safePath}");
-            var workOrderFailedException = new FileMissingException(requestContentId, safePath ?? "");
-            await this.SendNoticeEmailAsync($"File missing for Content ID: {requestContentId}", workOrderFailedException);
-            await UpdateWorkOrderAsync(request, WorkOrderStatus.Failed, workOrderFailedException);
+            RemoveJobDirectory(jobDirectory);
         }
     }
 
@@ -500,7 +552,7 @@ public class TranscriptionManager : ServiceManager<TranscriptionOptions>
     /// <param name="data"></param>
     /// <param name="language"></param>
     /// <returns></returns>
-    private async Task<string> RequestTranscriptionAsync(long id, byte[] data, string language = "en-CA")
+    protected virtual async Task<string> RequestTranscriptionAsync(long id, byte[] data, string language = "en-CA")
     {
         var sem = new Semaphore(0, 1);
         var sb = new StringBuilder();
@@ -557,34 +609,35 @@ public class TranscriptionManager : ServiceManager<TranscriptionOptions>
     }
 
     /// <summary>
-    /// video to audio
+    /// Extract the audio of a file by starting ffmpeg with its argument list.
     /// </summary>
-    /// <param name="srcFile">source file path</param>
-    /// <param name="destFile">destination file path</param>
-    /// <returns>destination file name</returns>
-    private async Task<string> Video2Audio(string srcFile, string destFile)
+    /// <param name="srcFile">Absolute path of the source file</param>
+    /// <param name="destFile">Absolute path of the audio file to create</param>
+    /// <returns>The path of the audio file, or empty when the audio was not extracted.</returns>
+    private async Task<string> ExtractAudioAsync(string srcFile, string destFile)
     {
         this.Logger.LogInformation("Converting file.  File: {file}", srcFile);
-        var process = new System.Diagnostics.Process();
-        process.StartInfo.Verb = $"Convert File";
-        process.StartInfo.FileName = "/bin/sh";
-        process.StartInfo.Arguments = $"-c \"ffmpeg -i '{srcFile}' -y '{destFile}' 2>&1 \"";
-        process.StartInfo.UseShellExecute = false;
-        process.StartInfo.RedirectStandardOutput = true;
-        process.StartInfo.CreateNoWindow = true;
-        process.Start();
-        var output = await process.StandardOutput.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        var result = process.ExitCode;
-        if (result != 0)
+        ProcessResult result;
+        try
         {
-            this.Logger.LogError("File conversion error. Error code: {errorcode}, Details: {details}", result, output);
+            var options = new ProcessRunOptions { Timeout = this.Options.GetAudioExtractionTimeout() };
+            result = await ProcessRunner.RunAsync(this.Options.FFmpegPath, FfmpegArguments.ExtractAudio(srcFile, destFile), options);
         }
-        else
+        catch (Exception ex) when (ex is TimeoutException or Win32Exception or InvalidOperationException)
         {
-            this.Logger.LogDebug("File conversion details: {output}", output);
+            // ffmpeg ran longer than its time limit, or could not be started.
+            this.Logger.LogError(ex, "File conversion error.  File: {file}", srcFile);
+            return string.Empty;
         }
-        return result == 0 ? destFile : string.Empty;
+
+        if (result.ExitCode != 0)
+        {
+            this.Logger.LogError("File conversion error. Error code: {errorcode}, Details: {details}", result.ExitCode, result.StandardError);
+            return string.Empty;
+        }
+
+        this.Logger.LogDebug("File conversion details: {output}", result.StandardError);
+        return destFile;
     }
     #endregion
 }

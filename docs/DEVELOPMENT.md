@@ -51,10 +51,9 @@ This can be helpful if your computer's performance is unable to support developm
 
 | Dependency                                                                             |  Version | Description                                                |
 | -------------------------------------------------------------------------------------- | -------: | ---------------------------------------------------------- |
-| [Node](https://nodejs.org/en/download/)                                                |      v26 | `src/app/` (read from `src/app/.nvmrc`); `src/charts-api` still uses v18 |
+| [Node](https://nodejs.org/en/download/)                                                |      v26 | `src/app/` (read from `src/app/.nvmrc`) and `src/charts-api` |
 | [nvm](https://github.com/coreybutler/nvm-windows#node-version-manager-nvm-for-windows) |          | Required if you need to support different versions of node |
-| [npm](https://docs.npmjs.com/cli/configuring-npm/install)                              |      11+ | Ships with Node 26; the package manager for `src/app/`         |
-| [yarn](https://yarnpkg.com/getting-started/install)                                    |    3.2.0 | Only for `src/charts-api` (charts API)                           |
+| [npm](https://docs.npmjs.com/cli/configuring-npm/install)                              |      11+ | Ships with Node 26; the package manager for `src/app/` and `src/charts-api` |
 
 To use the right Node version for the web app.
 

@@ -22,6 +22,11 @@ bash do docker down -v         # ...and delete the volumes — wipes the databas
 bash do docker nuke            # Full reset: down -v + delete all config
 ```
 
+Re-run `bash do setup` after pulling a change that adds settings: it adds missing keys to existing
+`.env` files. It writes the charts key as `CHARTS_API_KEY` in `src/charts-api/.env` and as
+`Charts__ApiKey` in `src/api/.env` and `src/services/reporting/.env`; the charts service does not
+start without it (at least 32 characters).
+
 All `bash do docker` stack commands use four compose files together:
 `docker-compose.yml`, `docker-compose.override.yml`, `dependencies/kafka/docker-compose.yml`, `src/services/docker-compose.yml`
 
@@ -45,7 +50,7 @@ docker-compose -f docker-compose.yml -f docker-compose.override.yml \
 | Changed | Rebuild |
 | --- | --- |
 | `src/services/<name>/` | that service — `bash do docker refresh -n <name>` |
-| `src/api/` | `bash do docker refresh -n api` |
+| `src/api/` | `bash do docker refresh -n api` (the local `api` image includes FFmpeg) |
 | `src/libs/**` (shared) | every container that consumes it — always `api`, plus each service in the change's blast radius. `src/libs/models/Areas/Admin/**` in particular is served to the UIs *by the API*, so an editor-visible change there needs `api` rebuilt, not `editor`. |
 | `src/app/src/`, `src/app/public/`, `src/app/*.html` | **nothing** — the `editor` and `subscriber` containers bind-mount them and Vite hot-reloads. Only a dependency (`package.json`), Dockerfile, or config change (`vite.config.mts`, `src/tools/`) needs `bash do docker refresh -n editor` / `-n subscriber`. |
 
@@ -105,6 +110,22 @@ Source lives in `src/app/src/{shared,editor,subscriber}`; imports use the `@/` a
 design and the designs never import each other — Oxlint and the build both enforce it. A
 deployment presents one design, chosen at container start by `APP_MODE`; one `app` image serves
 both. See `src/app/README.md`.
+
+### Charts service (`src/charts-api/`)
+
+Node 26 and npm, like the app. Run from `src/charts-api/`:
+
+```bash
+npm ci
+npm run lint          # Oxlint (zero warnings enforced)
+npm run check         # Prettier (npm run format writes)
+npm run typecheck
+npm test              # Vitest (npm run test:unit skips the *.render.test.ts files)
+npm run build
+bash scripts/render-check.sh <image>   # start a built image and check that it draws charts
+```
+
+It serves `GET /health` and `POST /base64/:type`; the second requires the `X-Charts-Key` header.
 
 ### VS Code Debugging
 
@@ -229,3 +250,10 @@ The browser apps call the API through nginx, not the API port directly — an ed
 ## Code Style
 
 `.editorconfig` enforces: 4-space indent for C# and TypeScript, 2-space for JSON/YAML/Markdown, LF line endings, final newline. `src/app/` has its own `.editorconfig` and Prettier config (2-space, single quotes, 100 columns, sorted imports). CI fails on `dotnet format` violations, Oxlint warnings (`--max-warnings 0`), Prettier differences and type errors.
+The API workflow (`.github/workflows/api-services-cicd.yml`) also runs the API tests
+(`dotnet test src/tests/api/TNO.Test.API.csproj`).
+
+- The app renders HTML from content only through `SafeHtml` or `parseSafeHtml` from `@/shared`;
+  Oxlint enforces it (`src/app/.oxlintrc.json`).
+- FFmpeg and other programs are started through `TNO.Core.Processes.ProcessRunner`
+  (`src/libs/core/Processes`) with an argument list, never a command string.

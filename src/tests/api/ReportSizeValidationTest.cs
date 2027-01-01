@@ -1,4 +1,7 @@
+using System.Security.Claims;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Moq;
 using TNO.API.Config;
@@ -28,7 +31,19 @@ public class ReportSizeValidationTest
         var impersonation = new Mock<IImpersonationHelper>();
         impersonation.Setup(i => i.GetCurrentUser()).Returns(new User("owner", "owner@example.test") { Id = userId });
         return new Controller(Mock.Of<IReportService>(), service.Object, Mock.Of<IUserService>(), impersonation.Object,
-            Mock.Of<IReportHelper>(), kafka.Object, Options.Create(new KafkaOptions()), null!, Options.Create(new JsonSerializerOptions()));
+            Mock.Of<IReportHelper>(), kafka.Object, Options.Create(new KafkaOptions()), null!, Options.Create(new JsonSerializerOptions()))
+        {
+            ControllerContext = SignedIn(),
+        };
+    }
+
+    /// <summary>
+    /// A request from a signed-in user that carries no link grant.
+    /// </summary>
+    private static ControllerContext SignedIn()
+    {
+        var identity = new ClaimsIdentity(new[] { new Claim("username", "owner") }, "Test");
+        return new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) } };
     }
 
     [Theory]
@@ -48,7 +63,7 @@ public class ReportSizeValidationTest
         {
             "publish" => controller.PublishAsync(31, false),
             "send" => controller.SendToAsync(31, "owner@example.test"),
-            _ => controller.ViewAsync(31, true),
+            _ => controller.ViewAsync(31, Mock.Of<ILinkGrantService>(), true),
         });
         Assert.Contains("Remove stories or narrow", error.Message);
         Assert.Equal(ReportStatus.Pending, instance.Status);
@@ -164,9 +179,12 @@ public class ReportSizeValidationTest
         var impersonation = new Mock<IImpersonationHelper>();
         impersonation.Setup(i => i.GetCurrentUser()).Returns(new User("owner", "owner@example.test") { Id = 1 });
         var controller = new Controller(Mock.Of<IReportService>(), service.Object, Mock.Of<IUserService>(), impersonation.Object,
-            helper.Object, Mock.Of<IKafkaMessenger>(), Options.Create(new KafkaOptions()), null!, Options.Create(new JsonSerializerOptions()));
+            helper.Object, Mock.Of<IKafkaMessenger>(), Options.Create(new KafkaOptions()), null!, Options.Create(new JsonSerializerOptions()))
+        {
+            ControllerContext = SignedIn(),
+        };
 
-        await controller.ViewAsync(31, false);
+        await controller.ViewAsync(31, Mock.Of<ILinkGrantService>(), false);
 
         // The stored output is never reused; the full-report estimate is never consulted.
         helper.Verify(h => h.PreviewReportInstanceAsync(It.IsAny<TNO.API.Areas.Services.Models.ReportInstance.ReportInstanceModel>(), 1, It.IsAny<bool>()), Times.Once);

@@ -1,6 +1,6 @@
 import { FaEye, FaRegClock, FaX } from 'react-icons/fa6';
 
-import { Col, Row } from '@/shared';
+import { Col, Row, SafeHtml } from '@/shared';
 import { Button } from '@/subscriber/components/button';
 import { formatDate, formatTime } from '@/subscriber/features/utils';
 import { useReportsStore } from '@/subscriber/store/slices';
@@ -34,14 +34,8 @@ export const ReportHistoryView = () => {
         </Row>
       </div>
       <Col className="preview-report">
-        <div
-          className="preview-subject"
-          dangerouslySetInnerHTML={{ __html: reportView?.subject ?? '' }}
-        ></div>
-        <div
-          className="preview-body"
-          dangerouslySetInnerHTML={{ __html: reportView?.body ?? '' }}
-        ></div>
+        <SafeHtml className="preview-subject" html={reportView?.subject} profile="document" />
+        <SafeHtml className="preview-body" html={reportView?.body} profile="document" />
       </Col>
     </styled.ReportHistoryView>
   );

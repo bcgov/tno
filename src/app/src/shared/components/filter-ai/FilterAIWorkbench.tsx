@@ -17,6 +17,7 @@ import { elasticsearchQuerySchema } from '../../utils';
 import { ToggleButton } from '../button';
 import { JsonEditor } from '../code-editor';
 import { Modal } from '../modal';
+import { SafeHtml } from '../safe-html';
 import { Sentiment } from '../sentiment';
 import { Spinner } from '../spinners';
 import { FilterAIButton, FilterAIButtonComponent } from './FilterAIButton';
@@ -590,7 +591,7 @@ export const FilterAIWorkbench: React.FC<IFilterAIWorkbenchProps> = ({
                         {turn.text}
                         {turn.suggestedPrompt && (
                           <div className="suggested">
-                            <div dangerouslySetInnerHTML={{ __html: turn.suggestedPrompt }} />
+                            <SafeHtml html={turn.suggestedPrompt} profile="article" />
                             <ButtonComponent
                               variant="secondary"
                               disabled={isGenerating}

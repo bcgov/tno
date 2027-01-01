@@ -4,7 +4,7 @@
 
 - `app`: React + Vite web app with two designs, editor (`src/app/src/editor`, admin/editor users) and subscriber (`src/app/src/subscriber`), plus shared code in `src/app/src/shared`. Node 26 + npm: run with `cd src/app && APP_MODE=editor npm run dev` (or `bash do docker up -n editor` / `-n subscriber`); test with `npm test`; build with `npm run build`. One `app` image serves both; `APP_MODE` selects the design. Depends on API + Keycloak.
 - `src/api`: primary .NET REST + SignalR API. Run with `cd src/api && dotnet run`; build with `dotnet build src/api/`. Depends on Postgres, Keycloak, Kafka, optional Elastic.
-- `src/charts-api`: charts API (Node/TS). Run with `cd src/charts-api && yarn start:watch`; build with `yarn build`.
+- `src/charts-api`: charts API (Node/TS). Run with `cd src/charts-api && npm run start:dev`; build with `npm run build`.
 - `src/libs/*`: shared .NET packages (DAL, entities, services, keycloak, ai, template, etc.). Build all with `dotnet build src/libs/TNO.sln`.
 - `dependencies/postgres`, `dependencies/elasticsearch`, `dependencies/kafka`: storage/messaging bootstrap and migrations.
 - `dependencies/keycloak`: local Keycloak realm import/config.

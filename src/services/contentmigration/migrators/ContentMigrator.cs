@@ -296,7 +296,7 @@ public abstract partial class ContentMigrator<TOptions> : IContentMigrator
     /// <exception cref="FileNotFoundException"></exception>
     public async Task CopyFileAsync(FileMigrationModel request, string contentStagingFolderName)
     {
-        var localPath = Path.Combine(Options.VolumePath, contentStagingFolderName, request.Path, request.Filename);
+        var localPath = ResolveUnderRoot(Options.VolumePath, Path.Combine(contentStagingFolderName, request.Path, request.Filename));
         var localDirectory = Path.GetDirectoryName(localPath) ?? throw new ConfigurationException("Local path for Content Migration is invalid");
 
         if (!Directory.Exists(localDirectory)) Directory.CreateDirectory(localDirectory);
@@ -304,6 +304,8 @@ public abstract partial class ContentMigrator<TOptions> : IContentMigrator
         // we only need to download the file if it's not already staged.
         if (!File.Exists(localPath))
         {
+            // The media host path must resolve within its own root, checked against the volume root.
+            ResolveUnderRoot(Options.VolumePath, Path.Combine(request.Path, request.Filename));
             UriBuilder uriBuilder = new(Options.MediaHostRootUri);
             var contentPath = Path.Combine(uriBuilder.ToString(), request.Path, request.Filename).Replace("\\", "/");
 
@@ -344,5 +346,26 @@ public abstract partial class ContentMigrator<TOptions> : IContentMigrator
     /// <returns></returns>
     [GeneratedRegex("\\[([^\\]]*)\\]", RegexOptions.RightToLeft)]
     private static partial Regex ExtractTags();
+
+    /// <summary>
+    /// Combine the root with the relative path and resolve the result to a full path.
+    /// The resolved path must be inside the root.
+    /// </summary>
+    /// <param name="root">The root folder.</param>
+    /// <param name="relativePath">The path relative to the root.</param>
+    /// <returns>The combined path.</returns>
+    /// <exception cref="ConfigurationException">The root is empty, or the resolved path is not inside the root.</exception>
+    private static string ResolveUnderRoot(string root, string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(root))
+            throw new ConfigurationException("Content Migration volume path is not configured");
+        var path = Path.Combine(root, relativePath);
+        var fullRoot = Path.GetFullPath(root);
+        if (!fullRoot.EndsWith(Path.DirectorySeparatorChar)) fullRoot += Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(path);
+        if (!fullPath.StartsWith(fullRoot, StringComparison.Ordinal))
+            throw new ConfigurationException("Content Migration file path must resolve inside the volume path");
+        return path;
+    }
     #endregion
 }

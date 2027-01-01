@@ -10,6 +10,7 @@ import {
   Col,
   ReportPreviewStatus,
   Row,
+  SafeHtml,
   Show,
   Text,
   type IReportModel,
@@ -124,14 +125,8 @@ export const ReportFormPreview: React.FC<IReportFormPreviewProps> = () => {
       </Row>
       <ReportPreviewStatus isRequesting={isPreviewing} sections={preview?.aiSections} />
       <Col className="preview-report">
-        <div
-          className="preview-subject"
-          dangerouslySetInnerHTML={{ __html: preview?.subject ?? '' }}
-        ></div>
-        <div
-          className="preview-body"
-          dangerouslySetInnerHTML={{ __html: preview?.body ?? '' }}
-        ></div>
+        <SafeHtml className="preview-subject" html={preview?.subject ?? ''} profile="document" />
+        <SafeHtml className="preview-body" html={preview?.body ?? ''} profile="document" />
       </Col>
     </>
   );

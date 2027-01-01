@@ -3,7 +3,15 @@ import { FaCopy } from 'react-icons/fa6';
 import { useParams } from 'react-router';
 
 import { useReports } from '@/editor/store/hooks';
-import { Button, ButtonVariant, Col, Loading, Show, type IReportResultModel } from '@/shared';
+import {
+  Button,
+  ButtonVariant,
+  Col,
+  Loading,
+  SafeHtml,
+  Show,
+  type IReportResultModel,
+} from '@/shared';
 
 import * as styled from './styled';
 
@@ -48,7 +56,7 @@ const ReportPreview: React.FC = () => {
       <Show visible={!isLoading}>
         <Col className="preview-report">
           <div className="preview-subject">
-            <div dangerouslySetInnerHTML={{ __html: preview?.subject ?? '' }}></div>
+            <SafeHtml html={preview?.subject ?? ''} profile="document" />
             <div>
               <Button
                 variant={ButtonVariant.link}
@@ -61,10 +69,7 @@ const ReportPreview: React.FC = () => {
               </Button>
             </div>
           </div>
-          <div
-            className="preview-body"
-            dangerouslySetInnerHTML={{ __html: preview?.body ?? '' }}
-          ></div>
+          <SafeHtml className="preview-body" html={preview?.body ?? ''} profile="document" />
         </Col>
       </Show>
     </styled.ReportPreview>

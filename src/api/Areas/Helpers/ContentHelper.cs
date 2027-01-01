@@ -2,6 +2,7 @@
 using System.Web;
 using Microsoft.Extensions.Options;
 using TNO.Core.Extensions;
+using TNO.Core.Storage;
 using TNO.DAL.Config;
 using TNO.DAL.Services;
 
@@ -46,7 +47,7 @@ public class ContentHelper : IContentHelper
         var fileReference = _fileReferenceService.FindByContentId(contentId).FirstOrDefault();
         if (fileReference == null) return null;
 
-        var safePath = Path.Combine(
+        var safePath = StoragePath.Resolve(
             _storageOptions.GetUploadPath(),
             HttpUtility.UrlDecode(fileReference.Path).MakeRelativePath());
         if (!safePath.FileExists()) return null;

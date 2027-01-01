@@ -5,6 +5,7 @@ export * from './getDestinationIndex';
 export * from './getHideEmpty';
 export * from './getLastPublishedOn';
 export * from './getLastSent';
+export * from './getLinkToken';
 export * from './getScheduleName';
 export * from './getStatus';
 export * from './getTime';

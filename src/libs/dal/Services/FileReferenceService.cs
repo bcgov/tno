@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using TNO.Core.Extensions;
+using TNO.Core.Storage;
 using TNO.DAL.Config;
 using TNO.Entities;
 using TNO.Models.Filters;
@@ -29,6 +30,19 @@ public class FileReferenceService : BaseService<FileReference, long>, IFileRefer
 
     #region Methods
     /// <summary>
+    /// Resolve a stored file path under the storage root.
+    /// The path is made relative first, so a stored path with a leading separator is joined to the root.
+    /// </summary>
+    /// <param name="rootPath">The storage root the stored path is relative to.</param>
+    /// <param name="storedPath">The path saved on the file reference.</param>
+    /// <returns>The full path under the root.</returns>
+    /// <exception cref="ArgumentException">The path leaves the root or passes through a symbolic link.</exception>
+    private static string ResolvePath(string rootPath, string? storedPath)
+    {
+        return StoragePath.Resolve(rootPath, storedPath.MakeRelativePath());
+    }
+
+    /// <summary>
     /// Find all file references for the specified 'contentId'.
     /// </summary>
     /// <param name="contentId"></param>
@@ -49,7 +63,7 @@ public class FileReferenceService : BaseService<FileReference, long>, IFileRefer
     /// <returns></returns>
     public FileStream Download(FileReference entity, string folderPath)
     {
-        return File.OpenRead(Path.Combine(folderPath, entity.Path.MakeRelativePath()));
+        return File.OpenRead(ResolvePath(folderPath, entity.Path));
     }
 
     /// <summary>
@@ -64,7 +78,7 @@ public class FileReferenceService : BaseService<FileReference, long>, IFileRefer
         if (!content.FileReferences.Any()) throw new InvalidOperationException("Content does not have a file to replace");
 
         var original = content.FileReferences.First();
-        var path = Path.Combine(folderPath, original.Path.MakeRelativePath());
+        var path = ResolvePath(folderPath, original.Path);
 
         // Delete the original file if it exists.
         if (File.Exists(path))
@@ -102,7 +116,7 @@ public class FileReferenceService : BaseService<FileReference, long>, IFileRefer
 
     private async Task<FileReference> UploadInternalAsync(ContentFileReference model, string folderPath, bool cleanJunks)
     {
-        var path = Path.Combine(folderPath, model.Path.MakeRelativePath());
+        var path = ResolvePath(folderPath, model.Path);
         var directory = Path.GetDirectoryName(path);
         if (!Directory.Exists(directory) && !String.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
@@ -167,7 +181,7 @@ public class FileReferenceService : BaseService<FileReference, long>, IFileRefer
         if (!content.FileReferences.Any()) throw new InvalidOperationException("Content does not have a file to replace");
 
         var original = content.FileReferences.First();
-        var path = Path.Combine(folderPath, original.Path.MakeRelativePath());
+        var path = ResolvePath(folderPath, original.Path);
 
         // Delete the original file if it exists.
         if (deleteOriginal && File.Exists(path))
@@ -188,7 +202,7 @@ public class FileReferenceService : BaseService<FileReference, long>, IFileRefer
     public FileReference Attach(ContentFileReference model, string folderPath)
     {
         // TODO: Handle different data locations.
-        var path = Path.Combine(folderPath, model.Path.MakeRelativePath());
+        var path = ResolvePath(folderPath, model.Path);
         var directory = Path.GetDirectoryName(path);
         if (!Directory.Exists(directory) && !String.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
@@ -212,7 +226,7 @@ public class FileReferenceService : BaseService<FileReference, long>, IFileRefer
     /// <param name="entity"></param>
     public override void DeleteAndSave(FileReference entity)
     {
-        var path = Path.Combine(_options.GetUploadPath(), entity.Path.MakeRelativePath());
+        var path = ResolvePath(_options.GetUploadPath(), entity.Path);
         if (File.Exists(path))
             File.Delete(path);
 

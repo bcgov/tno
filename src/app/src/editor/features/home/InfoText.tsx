@@ -1,7 +1,7 @@
 import React from 'react';
 
 import { useSystemMessages } from '@/editor/store/hooks';
-import { Show, type ISystemMessageModel } from '@/shared';
+import { SafeHtml, Show, type ISystemMessageModel } from '@/shared';
 
 export const InfoText: React.FC = () => {
   const [, { findSystemMessages }] = useSystemMessages();
@@ -30,7 +30,7 @@ export const InfoText: React.FC = () => {
       <Show visible={systemMessage?.isEnabled && !!systemMessage?.message}>
         <div className="system-message">
           <h2>{systemMessage?.name}</h2>
-          <div dangerouslySetInnerHTML={{ __html: systemMessage?.message ?? '' }}></div>
+          <SafeHtml html={systemMessage?.message ?? ''} profile="article" />
         </div>
       </Show>
     </div>

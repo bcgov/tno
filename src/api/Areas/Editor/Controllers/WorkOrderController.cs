@@ -13,6 +13,7 @@ using TNO.API.Models;
 using TNO.API.Models.SignalR;
 using TNO.Core.Exceptions;
 using TNO.Core.Extensions;
+using TNO.Core.Storage;
 using TNO.DAL.Services;
 using TNO.Entities;
 using TNO.Entities.Models;
@@ -195,6 +196,8 @@ public class WorkOrderController : ControllerBase
             {
                 var configuration = _connection.GetConfiguration(dataLocation.Connection);
                 var locationPath = configuration.GetDictionaryJsonValue<string>("path") ?? "";
+                if (!StoragePath.IsSafeRelative(path))
+                    throw new ArgumentException("The path must stay within the storage location.", nameof(path));
                 using var client = _connection.CreateSftpClient(configuration);
                 try
                 {
