@@ -129,7 +129,11 @@ class MigrationCommands(unittest.TestCase):
         self.assertNotIn('content-service@sha256:recovery', calls)
         self.assertIn('set image deployment/content-service application=example.azurecr.io/content-service:prod', calls)
         self.assertIn('rollout status deployment/content-service', calls)
-        self.assertNotIn('oc patch deployment/content-service', calls)
+        # The restart is a patch of the pod template; the Recreate strategy is never patched.
+        patches = [line for line in calls.splitlines() if line.startswith('oc patch deployment/content-service')]
+        self.assertEqual(len(patches), 1, patches)
+        self.assertIn('kubectl.kubernetes.io/restartedAt', patches[0])
+        self.assertNotIn('"strategy"', patches[0])
 
     def test_retag_copies_every_platform(self):
         # Without --all, skopeo looks for an image matching the operator's own OS and fails on macOS.
