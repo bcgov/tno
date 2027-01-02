@@ -64,6 +64,9 @@ SERVICE_PATHS
 KUSTOMIZE_SERVICE_PATHS
 ```
 
+Add the service to `SERVICE_TARGETS` before `charts-api`. PROD promotion rolls the services
+out in that order, and `charts-api` stays last, after its callers.
+
 For `my-service`, the entries should point to:
 
 ```text
@@ -94,7 +97,7 @@ Run:
 
 ```powershell
 python .github/scripts/test_detect_deploy_changes.py
-actionlint .github/workflows/auto-deploy.yml .github/workflows/deploy-all.yml .github/workflows/<service>-cicd.yml
+actionlint .github/workflows/auto-deploy.yml .github/workflows/deploy-all.yml .github/workflows/_reusable-deploy-environment.yml .github/workflows/<service>-cicd.yml
 git diff --check
 ```
 

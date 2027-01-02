@@ -27,6 +27,17 @@ class DetectDeployChangesTests(unittest.TestCase):
                 self.assertEqual(result["deploy_api"], expected == "api")
                 self.assertEqual(result["deploy_services"], expected == "charts-api")
 
+    def test_charts_api_is_rolled_out_after_its_callers(self):
+        # PROD promotion rolls the API first, then the services in matrix order. charts-api
+        # rejects a caller without its key, so reporting-service must already be rolled out.
+        for scope, changed in [('all', []), ('changed', ['src/libs/core/Text.cs', 'src/charts-api/src/server.ts'])]:
+            for environment in ['dev', 'test', 'prod']:
+                with self.subTest(scope=scope, environment=environment):
+                    result = detect_deploy_changes(changed, scope, environment)
+                    names = [item['name'] for item in result['service_matrix']['include']]
+                    self.assertIn('reporting-service', names)
+                    self.assertEqual(names[-1], 'charts-api')
+
     def test_all_scope_selects_everything(self):
         result = detect_deploy_changes([], "all")
 

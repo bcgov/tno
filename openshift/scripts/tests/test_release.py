@@ -407,7 +407,7 @@ if args[0]=='get':
                 self.assertEqual(result.returncode == 0, phase == 'Succeeded', result.stdout + result.stderr)
 
     def test_github_services_and_frontend_depend_on_both_apis(self):
-        jobs = yaml.safe_load((ROOT / '.github/workflows/deploy-all.yml').read_text())['jobs']
+        jobs = yaml.safe_load((ROOT / '.github/workflows/_reusable-deploy-environment.yml').read_text())['jobs']
         for name in ['deploy-services', 'deploy-frontend']:
             self.assertIn('deploy-api', jobs[name]['needs'])
             self.assertIn('db-migration', jobs[name]['needs'])

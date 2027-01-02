@@ -16,6 +16,11 @@ OTHER = release.REGISTRY + '/api@sha256:' + 'b' * 64
 MIGRATION = release.REGISTRY + '/db-migration@sha256:' + 'c' * 64
 
 
+def workflow(name):
+    # PyYAML reads the key `on` as the boolean True.
+    return yaml.safe_load((ROOT / '.github/workflows' / name).read_text())
+
+
 def workload(replicas=1):
     return {'spec': {'replicas': replicas, 'selector': {'matchLabels': {'app': 'api'}},
                      'template': {'spec': {'containers': [{'name': 'api', 'image': release.REGISTRY + '/api:test',
@@ -162,6 +167,23 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual([e['name'] for e in saved[0]['workloads']], ['editor'])
         self.assertEqual(saved[0]['run_id'], '123')
 
+    def test_capture_keeps_the_apis_first_then_the_service_order_then_the_frontends(self):
+        # Promotion rolls out in the recorded order, so the order given by the matrix must survive.
+        saved = []
+        matrix = {'include': [{'name': 'reporting-service', 'deployment': 'reporting-service'},
+                              {'name': 'charts-api', 'deployment': 'charts-api'}]}
+        with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
+                'DEPLOY_API': 'true', 'SERVICE_MATRIX': json.dumps(matrix),
+                'FRONTEND_MATRIX': '{"include": [{"name": "editor", "deployment": "editor"}]}',
+                'RUN_MIGRATION': 'false', 'MIGRATION_IMAGE': '',
+                'GITHUB_SHA': 'commit', 'GITHUB_RUN_ID': '123', 'GITHUB_STEP_SUMMARY': temp + '/summary'}), \
+                patch.object(release, 'get', side_effect=lambda ns, resource, *args: {'items': [pod()]} if resource == 'pods' else workload()), \
+                patch.object(release, 'running_image', side_effect=lambda w, pods, repo: repo + '@sha256:' + 'd' * 64), \
+                patch.object(Path, 'write_text', side_effect=lambda text: saved.append(json.loads(text))):
+            release.capture()
+        self.assertEqual([e['name'] for e in saved[0]['workloads']],
+                         ['api', 'api-services', 'reporting-service', 'charts-api', 'editor'])
+
     def test_capture_rejects_conflicting_api_digests_before_publishing(self):
         with patch.dict(os.environ, {
                 'DEPLOY_API': 'true', 'SERVICE_MATRIX': '{"include": []}',
@@ -173,24 +195,66 @@ class PromotionTests(unittest.TestCase):
             save.assert_not_called()
 
     def test_only_successful_test_release_reaches_protected_prod_environment(self):
-        jobs = yaml.safe_load((ROOT / '.github/workflows/deploy-all.yml').read_text())['jobs']
+        jobs = workflow('_reusable-deploy-environment.yml')['jobs']
         prepare = jobs['prepare-promotion']
         self.assertIn("inputs.environment == 'test'", prepare['if'])
         self.assertIn('!cancelled()', prepare['if'])
         for phase in ['db-migration', 'deploy-api', 'deploy-services', 'deploy-frontend']:
             self.assertIn(phase, prepare['needs'])
             self.assertIn(f"needs.{phase}.result == 'success'", prepare['if'])
-        promotion = jobs['promote-prod']
+        # The release counts as recorded only after the artifact is uploaded.
+        steps = prepare['steps']
+        self.assertEqual(steps[-1]['id'], 'recorded')
+        self.assertEqual(steps[-2]['uses'], 'actions/upload-artifact@v4')
+        self.assertEqual(prepare['outputs']['recorded'], '${{ steps.recorded.outputs.recorded }}')
+        outputs = workflow('_reusable-deploy-environment.yml')[True]['workflow_call']['outputs']
+        self.assertEqual(outputs['release_recorded']['value'], '${{ jobs.prepare-promotion.outputs.recorded }}')
+        promotion = workflow('deploy-all.yml')['jobs']['promote-prod']
         self.assertEqual(promotion['environment'], 'prod')
-        self.assertEqual(promotion['needs'], 'prepare-promotion')
-        self.assertIn("needs.prepare-promotion.result == 'success'", promotion['if'])
+        self.assertEqual(promotion['needs'], 'environment')
+        self.assertIn("needs.environment.outputs.release_recorded == 'true'", promotion['if'])
+        self.assertIn('!cancelled()', promotion['if'])
         self.assertFalse(promotion['concurrency']['cancel-in-progress'])
         migration = yaml.safe_load((ROOT / '.github/workflows/_reusable-db-migration-cd.yml').read_text())['jobs']['migrate']
         names = [s.get('name') for s in migration['steps']]
         self.assertLess(names.index('Capture tested migration image'), names.index('Cleanup Migration Pod'))
 
+    def test_release_waiting_for_prod_approval_does_not_hold_back_the_next_test_deployment(self):
+        # A run ends when its PROD approval is answered. Only the environment deployment may hold
+        # the environment's group, and the approval job must be outside it.
+        run = workflow('deploy-all.yml')
+        self.assertNotIn('concurrency', run)
+        self.assertEqual(list(run['jobs']), ['environment', 'promote-prod'])
+        deployment = run['jobs']['environment']
+        self.assertEqual(deployment['uses'], './.github/workflows/_reusable-deploy-environment.yml')
+        self.assertNotIn('concurrency', deployment)
+        self.assertEqual(run['jobs']['promote-prod']['concurrency']['group'], 'deploy-all-prod')
+        inner = workflow('_reusable-deploy-environment.yml')
+        self.assertEqual(inner['concurrency'], {'group': 'deploy-all-${{ inputs.environment }}', 'cancel-in-progress': False})
+        self.assertEqual(list(inner[True]), ['workflow_call'])
+        for name, job in inner['jobs'].items():
+            self.assertNotEqual(job.get('environment'), 'prod', name)
+        # The push workflow calls the run, and carries no group of its own either.
+        push = workflow('auto-deploy.yml')
+        self.assertNotIn('concurrency', push)
+        self.assertEqual(push['jobs']['deploy']['uses'], './.github/workflows/deploy-all.yml')
+        self.assertNotIn('concurrency', push['jobs']['deploy'])
+
+    def test_environment_deployment_receives_the_same_inputs_and_secrets(self):
+        run = workflow('deploy-all.yml')
+        inner = workflow('_reusable-deploy-environment.yml')[True]['workflow_call']
+        deployment = run['jobs']['environment']
+        self.assertEqual(set(deployment['with']), set(inner['inputs']))
+        self.assertEqual(set(deployment['secrets']), set(inner['secrets']))
+        for trigger in ['workflow_dispatch', 'workflow_call']:
+            self.assertEqual(set(run[True][trigger]['inputs']), set(inner['inputs']), trigger)
+        for name in deployment['with']:
+            self.assertEqual(deployment['with'][name], '${{ inputs.%s }}' % name)
+        for name in deployment['secrets']:
+            self.assertEqual(deployment['secrets'][name], '${{ secrets.%s }}' % name)
+
     def test_record_job_runs_in_the_test_environment_for_its_token(self):
-        jobs = yaml.safe_load((ROOT / '.github/workflows/deploy-all.yml').read_text())['jobs']
+        jobs = workflow('_reusable-deploy-environment.yml')['jobs']
         self.assertEqual(jobs['prepare-promotion']['environment'], '${{ inputs.environment }}')
 
     def test_workload_missing_from_prod_is_skipped_and_reported(self):

@@ -26,6 +26,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -shellcheck= \
             .github/workflows/auto-deploy.yml .github/workflows/deploy-all.yml \
+            .github/workflows/_reusable-deploy-environment.yml \
             .github/workflows/_reusable-db-migration-cd.yml .github/workflows/release-validation.yml \
             .github/workflows/manual-rollback.yml
       - uses: ./.github/actions/install-oc

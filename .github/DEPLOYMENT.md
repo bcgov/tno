@@ -22,6 +22,7 @@ src/libs/**
 openshift/**
 .github/workflows/auto-deploy.yml
 .github/workflows/deploy-all.yml
+.github/workflows/_reusable-deploy-environment.yml
 .github/scripts/**
 ```
 
@@ -31,6 +32,12 @@ The workflow calls `deploy-all.yml` with `deploy_scope: changed`.
 | ------ | ----------- | --------- | ------------ |
 | `dev` | `dev` | `:dev` | Runs when detected |
 | `master` | `test` | `:test` | Runs when detected |
+
+Every push to `master` that selects something deploys to TEST by itself. Deployments to one
+environment run one at a time: `_reusable-deploy-environment.yml`, which `deploy-all.yml` calls
+for the build and deployment phases, holds the `deploy-all-<environment>` concurrency group
+until its last job ends. The PROD approval is a job of `deploy-all.yml`, outside that group, so
+a release that waits for approval does not hold back the next deployment to TEST.
 
 A `master` release that passes in TEST continues to PROD after an approval:
 
@@ -45,7 +52,9 @@ A `master` release that passes in TEST continues to PROD after an approval:
    - tags each image's current `:prod` as `:prod-backup` (an image released to PROD
      for the first time has no `:prod` yet and is not backed up);
    - runs the tested migration in PROD, then tags the tested digests `:prod`;
-   - rolls out the API StatefulSet, the API Deployment, the services, then the frontends.
+   - rolls out the API StatefulSet, the API Deployment, the services, then the frontends,
+     one after another. The services follow the order of `SERVICE_TARGETS` in
+     `detect_deploy_changes.py`; `charts-api` is last, after its callers.
 
    A workload TEST runs but PROD does not have is skipped
    with a warning and listed in the summary; promotion never creates a workload. New
@@ -68,6 +77,11 @@ oc -n 9b301c-prod get secret <pipeline-token-name> -o jsonpath='{.data.token}' |
 
 Without it the approval runs and the promotion fails at the OpenShift login.
 
+Promotions run one at a time (`deploy-all-prod`). While one release waits for approval or is
+being promoted, GitHub does not offer the approval of a later release: approve or reject the
+waiting one first. Each approval promotes what its own run deployed to TEST, so approve
+releases in the order they reached TEST.
+
 ### Manual Deploy
 
 `deploy-all.yml` can also be run from the GitHub Actions UI.
@@ -83,7 +97,7 @@ service, and frontend image for the selected environment.
 
 ## Flow
 
-`deploy-all.yml` runs in fixed phases:
+`deploy-all.yml` runs `_reusable-deploy-environment.yml`, which has fixed phases:
 
 ```text
 Detect Deploy Targets
