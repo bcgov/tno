@@ -64,9 +64,6 @@ SERVICE_PATHS
 KUSTOMIZE_SERVICE_PATHS
 ```
 
-Add the service to `SERVICE_TARGETS` before `charts-api`. PROD promotion rolls the services
-out in that order, and `charts-api` stays last, after its callers.
-
 For `my-service`, the entries should point to:
 
 ```text

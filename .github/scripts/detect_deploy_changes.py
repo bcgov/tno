@@ -78,10 +78,8 @@ BUILD_TARGETS = [
     },
 ]
 
-# PROD promotion rolls these out one after another, in this order (TEST and DEV roll them in
-# parallel). charts-api is last: it rejects a caller that does not send its key, so its callers
-# (the API, rolled out before every service, and reporting-service) must be on the new release first.
 SERVICE_TARGETS = [
+    {"name": "charts-api", "deployment": "charts-api"},
     {"name": "content-service", "deployment": "content-service"},
     {"name": "indexing-service", "deployment": "indexing-service"},
     {"name": "transcription-service", "deployment": "transcription-service"},
@@ -98,7 +96,6 @@ SERVICE_TARGETS = [
     {"name": "image-service", "deployment": "image-service"},
     {"name": "auto-clipper-service", "deployment": "auto-clipper-service"},
     {"name": "folder-collection-service", "deployment": "folder-collection-service"},
-    {"name": "charts-api", "deployment": "charts-api"},
 ]
 
 # Deployments named differently per environment. DEV runs the local indexer; TEST and PROD only

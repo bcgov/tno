@@ -52,9 +52,14 @@ A `master` release that passes in TEST continues to PROD after an approval:
    - tags each image's current `:prod` as `:prod-backup` (an image released to PROD
      for the first time has no `:prod` yet and is not backed up);
    - runs the tested migration in PROD, then tags the tested digests `:prod`;
-   - rolls out the API StatefulSet, the API Deployment, the services, then the frontends,
-     one after another. The services follow the order of `SERVICE_TARGETS` in
-     `detect_deploy_changes.py`; `charts-api` is last, after its callers.
+   - rolls out the API StatefulSet, then the API Deployment, and stops if either fails;
+   - rolls out the services and frontends together, four at a time. The repository variable
+     `PROMOTE_PARALLEL` (1 to 8) changes that number; 1 rolls them out one after another;
+   - rolls out `charts-api` last, after its callers (the API and `reporting-service`).
+
+   Each of these rollouts prints its output as one block when it ends. After a failure no
+   further rollout starts, the ones already running finish, and the job fails with the names
+   of the failed workloads and of those not started.
 
    A workload TEST runs but PROD does not have is skipped
    with a warning and listed in the summary; promotion never creates a workload. New
@@ -77,10 +82,16 @@ oc -n 9b301c-prod get secret <pipeline-token-name> -o jsonpath='{.data.token}' |
 
 Without it the approval runs and the promotion fails at the OpenShift login.
 
-Promotions run one at a time (`deploy-all-prod`). While one release waits for approval or is
-being promoted, GitHub does not offer the approval of a later release: approve or reject the
-waiting one first. Each approval promotes what its own run deployed to TEST, so approve
-releases in the order they reached TEST.
+Promotions run one at a time (`deploy-all-prod`), and each approval promotes only what its own
+run deployed to TEST:
+
+- While one release waits for approval or is being promoted, GitHub does not offer the approval
+  of a later release. Approve or reject the waiting one first.
+- GitHub keeps one later release queued behind it. A third release replaces the queued one,
+  whose promotion is cancelled: its changes are in TEST and are not promoted by any approval.
+- To bring PROD level with TEST after a release was rejected, cancelled or replaced, run
+  `Deploy All (Orchestrated)` for `test` with `deploy_scope: all` from `master` and approve
+  that run.
 
 ### Manual Deploy
 

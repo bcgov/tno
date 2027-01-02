@@ -100,4 +100,7 @@ jobs:
           ACR_PASSWORD: ${{ secrets.ACR_PASSWORD }}
         run: printf '%s' "$ACR_PASSWORD" | docker login "$ACR_URL" -u "$ACR_USERNAME" --password-stdin
       - name: Promote the approved release without rebuilding
+        env:
+          # How many services and frontends roll out at once, after the API (1 to 8).
+          PROMOTE_PARALLEL: ${{ vars.PROMOTE_PARALLEL || '4' }}
         run: python3 .github/scripts/promote_release.py promote

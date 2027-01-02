@@ -3,6 +3,9 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import threading
+import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -142,6 +145,129 @@ class PromotionTests(unittest.TestCase):
         rollouts = [(i, c) for i, c in enumerate(calls) if c[0] == 'bash']
         self.assertEqual([c[3:5] for _, c in rollouts], [('statefulset', 'api'), ('deployment', 'api-services')])
         self.assertTrue(all(i > migration and IMAGE in c for i, c in rollouts))
+
+    def release_of(self, *names):
+        """A release of the two API workloads and the named Deployments, each with its own image."""
+        manifest = self.manifest()
+        manifest['migration'] = ''
+        for name in names:
+            repo = 'app' if name in ('editor', 'subscriber') else name
+            manifest['workloads'].append({'kind': 'deployment', 'name': name,
+                                          'image': f'{release.REGISTRY}/{repo}@sha256:' + 'd' * 64})
+        return manifest
+
+    def promote_with(self, manifest, rollout, **environment):
+        """Promote with `rollout(resource)` standing in for rollout.sh; returns the summary text."""
+        def prod(namespace, resource, *args):
+            repo = 'app' if resource in ('deployment/editor', 'deployment/subscriber') else resource.split('/')[1]
+            repo = 'api' if repo == 'api-services' else repo
+            return {'spec': {'template': {'spec': {'containers': [{'name': 'c', 'image': f'{release.REGISTRY}/{repo}:prod'}]}}}}
+
+        def script(args, **kwargs):
+            code = rollout(f'{args[3]}/{args[4]}')
+            if kwargs.get('check') and code:
+                raise release.subprocess.CalledProcessError(code, args)
+            return SimpleNamespace(returncode=code or 0, stdout='rollout output\n')
+        with tempfile.TemporaryDirectory() as temp, \
+                patch.dict(os.environ, GITHUB_SHA='commit', GITHUB_RUN_ID='123',
+                           GITHUB_STEP_SUMMARY=temp + '/summary', **environment), \
+                patch.object(release, 'get', side_effect=prod), patch.object(release, 'exists', return_value=True), \
+                patch.object(release, 'run'), patch.object(release, 'migrate'), \
+                patch.object(release.subprocess, 'run', side_effect=script):
+            release.promote(manifest)
+            return Path(temp + '/summary').read_text()
+
+    def test_services_and_frontends_roll_out_together_after_the_apis_and_charts_last(self):
+        events, lock = [], threading.Lock()
+        running = {'now': 0, 'most': 0}
+
+        def rollout(resource):
+            with lock:
+                events.append(('start', resource))
+                running['now'] += 1
+                running['most'] = max(running['most'], running['now'])
+            time.sleep(0.05)
+            with lock:
+                running['now'] -= 1
+                events.append(('end', resource))
+        # charts-api is listed first, as the service matrix lists it.
+        names = ['charts-api', 'content-service', 'reporting-service', 'notification-service', 'editor', 'subscriber']
+        summary = self.promote_with(self.release_of(*names), rollout, PROMOTE_PARALLEL='3')
+        self.assertIn('PROD promotion completed', summary)
+        # The APIs one after the other, before anything else.
+        self.assertEqual(events[:4], [('start', 'statefulset/api'), ('end', 'statefulset/api'),
+                                      ('start', 'deployment/api-services'), ('end', 'deployment/api-services')])
+        # charts-api starts only when every other workload has ended.
+        charts = events.index(('start', 'deployment/charts-api'))
+        self.assertEqual(charts, len(events) - 2)
+        self.assertEqual({r for kind, r in events[4:charts] if kind == 'end'},
+                         {f'deployment/{n}' for n in names if n != 'charts-api'})
+        # Several at once, and never more than the limit.
+        self.assertEqual(running['most'], 3)
+
+    def test_one_at_a_time_keeps_the_recorded_order(self):
+        started = []
+        self.promote_with(self.release_of('charts-api', 'content-service', 'reporting-service', 'editor'),
+                          lambda resource: started.append(resource), PROMOTE_PARALLEL='1')
+        self.assertEqual(started, ['statefulset/api', 'deployment/api-services', 'deployment/content-service',
+                                   'deployment/reporting-service', 'deployment/editor', 'deployment/charts-api'])
+
+    def test_failed_service_rollout_starts_no_further_rollout_and_fails_the_promotion(self):
+        started = []
+
+        def rollout(resource):
+            started.append(resource)
+            return 1 if resource == 'deployment/content-service' else 0
+        with self.assertRaisesRegex(ValueError, r'PROD rollout failed: deployment/content-service; not started: '
+                                                r'deployment/reporting-service, deployment/editor'):
+            self.promote_with(self.release_of('content-service', 'reporting-service', 'editor', 'charts-api'),
+                              rollout, PROMOTE_PARALLEL='1')
+        self.assertEqual(started, ['statefulset/api', 'deployment/api-services', 'deployment/content-service'])
+
+    def test_rollouts_already_running_finish_when_another_fails(self):
+        finished, gate = [], threading.Event()
+
+        def rollout(resource):
+            if resource == 'deployment/content-service':
+                gate.wait(5)          # fails while reporting-service is still rolling out
+                return 1
+            if resource == 'deployment/reporting-service':
+                gate.set()
+                time.sleep(0.1)
+            finished.append(resource)
+        with self.assertRaisesRegex(ValueError, 'PROD rollout failed: deployment/content-service'):
+            self.promote_with(self.release_of('content-service', 'reporting-service', 'charts-api'),
+                              rollout, PROMOTE_PARALLEL='2')
+        self.assertIn('deployment/reporting-service', finished)
+        self.assertNotIn('deployment/charts-api', finished)
+
+    def test_rollouts_run_the_real_script_and_report_its_output_and_result(self):
+        # No stand-in for the process here: a small rollout.sh shows the arguments, output and exit code arrive.
+        entries = [({'kind': 'deployment', 'name': name, 'image': f'{release.REGISTRY}/{name}@sha256:' + 'd' * 64}, 'c')
+                   for name in ['good-service', 'bad-service']]
+        previous = os.getcwd()
+        with tempfile.TemporaryDirectory() as temp:
+            script = Path(temp, 'openshift/scripts/release/rollout.sh')
+            script.parent.mkdir(parents=True)
+            script.write_text('echo "args: $*"; echo "to stderr" >&2; [ "$3" != bad-service ]\n')
+            os.chdir(temp)
+            try:
+                with patch('builtins.print') as printed, self.assertRaisesRegex(ValueError, 'PROD rollout failed: deployment/bad-service$'):
+                    release.roll_out_together(entries, 2)
+            finally:
+                os.chdir(previous)
+        output = '\n'.join(str(call.args[0]) for call in printed.call_args_list)
+        self.assertIn('::group::deployment/good-service: rolled out\nargs: 9b301c-prod deployment good-service 1200s '
+                      + entries[0][0]['image'] + ' c\nto stderr\n::endgroup::', output)
+        self.assertIn('::group::deployment/bad-service: FAILED\n', output)
+
+    def test_parallel_limit_is_checked_before_prod_changes(self):
+        for value in ['0', '9', 'four', '']:
+            with self.subTest(value=value):
+                started = []
+                with self.assertRaisesRegex(ValueError, 'PROMOTE_PARALLEL'):
+                    self.promote_with(self.release_of('content-service'), started.append, PROMOTE_PARALLEL=value)
+                self.assertEqual(started, [])
 
     def test_api_rollout_failure_stops_downstream_rollouts(self):
         with patch.dict(os.environ, GITHUB_SHA='commit', GITHUB_RUN_ID='123'), \
