@@ -358,6 +358,21 @@ class PromotionTests(unittest.TestCase):
         self.assertEqual(len(self.launched), 3)
         self.assertEqual(self.waited, self.launched[2:])
 
+    def test_log_that_cannot_be_written_does_not_hide_the_result(self):
+        def broken(text, **kwargs):
+            if text.startswith(('Promoting deployment/', '::group::')):
+                raise BrokenPipeError('the log is closed')
+        with patch('builtins.print', side_effect=broken), \
+                self.assertRaisesRegex(ValueError, r'^PROD rollout failed: deployment/content-service; not started: '
+                                                   r'deployment/editor, deployment/charts-api$'):
+            self.promote_with(self.release_of('content-service', 'editor', 'charts-api'),
+                              lambda resource: int(resource == 'deployment/content-service'), PROMOTE_PARALLEL='1')
+        self.assertEqual(self.waited, ['deployment/content-service'])
+        with patch('builtins.print', side_effect=broken):
+            summary = self.promote_with(self.release_of('content-service', 'charts-api'), lambda resource: None)
+        self.assertIn('PROD promotion completed', summary)
+        self.assertEqual(self.waited, ['deployment/content-service', 'deployment/charts-api'])
+
     def test_rollouts_run_the_real_script_and_report_its_output_and_result(self):
         # No stand-in for the process here: a small rollout.sh shows the arguments, output and exit code arrive.
         entries = [({'kind': 'deployment', 'name': name, 'image': f'{release.REGISTRY}/{name}@sha256:' + 'd' * 64}, 'c')

@@ -188,6 +188,16 @@ def parallel_limit():
     return int(value)
 
 
+def say(text):
+    """Print progress. A log that cannot be written must not change or hide a rollout's result."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            print(text, file=stream, flush=True)
+            return
+        except Exception:
+            continue
+
+
 def roll_out_together(groups, limit):
     """Roll out each group of workloads in turn, at most `limit` workloads at a time.
 
@@ -214,7 +224,7 @@ def roll_out_together(groups, limit):
                 # The output goes to a file, not a pipe, so waiting for the rollout never
                 # depends on reading it.
                 log = tempfile.TemporaryFile()
-                print(f"Promoting {resource} to {entry['image']}", flush=True)
+                say(f"Promoting {resource} to {entry['image']}")
                 process = subprocess.Popen(rollout_command(entry, container),
                                            stdout=log, stderr=subprocess.STDOUT)
         except Exception as error:  # a rollout that cannot be started counts as failed
@@ -235,7 +245,7 @@ def roll_out_together(groups, limit):
         with lock:
             if not ok:
                 failed.append(resource)
-            print(f"::group::{resource}: {'rolled out' if ok else 'FAILED'}\n{output.strip()}\n::endgroup::", flush=True)
+            say(f"::group::{resource}: {'rolled out' if ok else 'FAILED'}\n{output.strip()}\n::endgroup::")
 
     for group in groups:
         if failed:
