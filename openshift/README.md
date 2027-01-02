@@ -406,6 +406,11 @@ summary and validate TEST, then use **Review deployments → prod → Approve an
 deploy** in the GitHub Actions run. Reject the deployment to finish without
 promoting it. DEV runs and runs without deployment targets do not request approval.
 
+A run that waits for approval does not delay later deployments to TEST. It does hold the PROD
+approval: GitHub offers the approval of a later release only after the waiting one is approved
+or rejected, and keeps only one later release queued. Each approval promotes what its own run
+deployed to TEST; see `.github/DEPLOYMENT.md` for bringing PROD level with TEST afterwards.
+
 The repository's GitHub **Settings → Environments → prod** must have at least one
 required reviewer. Restrict its deployment branches to `master`. The workflow
 checks that reviewers are configured and fails closed if the environment is

@@ -1,15 +1,23 @@
 """Capture verified TEST digests and promote them without rebuilding or reading TEST tags."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 
 REGISTRY = "bcgov-c4awhwfpcremdbga.azurecr.io"
 TEST = "9b301c-test"
 PROD = "9b301c-prod"
+# Rolled out first, one after the other: nothing else starts until both are ready.
+API_WORKLOADS = ("statefulset/api", "deployment/api-services")
+# Rolled out after every other workload. charts-api rejects a caller that does not send its key,
+# so its callers (the API and reporting-service) must already be on the new release.
+LAST_WORKLOADS = ("deployment/charts-api",)
 
 
 def run(*args, **kwargs):
@@ -163,13 +171,104 @@ def migrate(pod):
     raise ValueError("PROD database migration timed out; workloads were not changed")
 
 
+def resource_of(entry):
+    return f"{entry['kind']}/{entry['name']}"
+
+
+def rollout_command(entry, container):
+    return ["bash", "openshift/scripts/release/rollout.sh", PROD,
+            entry["kind"], entry["name"], "1200s", entry["image"], container]
+
+
+def parallel_limit():
+    """How many workloads roll out at once after the API (PROMOTE_PARALLEL, 1 to 8, default 4)."""
+    value = os.environ.get("PROMOTE_PARALLEL", "4")
+    if not re.fullmatch(r"[1-8]", value):
+        raise ValueError("PROMOTE_PARALLEL must be a number from 1 to 8")
+    return int(value)
+
+
+def say(text):
+    """Print progress. A log that cannot be written must not change or hide a rollout's result."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            print(text, file=stream, flush=True)
+            return
+        except Exception:
+            continue
+
+
+def roll_out_together(groups, limit):
+    """Roll out each group of workloads in turn, at most `limit` workloads at a time.
+
+    Each rollout's output is printed as one block when it ends. Once a rollout has failed no
+    further rollout starts, in this group or a later one; those already running are left to
+    finish, so no workload is abandoned half-way. The error names what failed and what was
+    never started.
+    """
+    planned = [item for group in groups for item in group]
+    # One lock makes "no rollout has failed, so start this one" a single step, and keeps the
+    # printed blocks whole.
+    lock = threading.Lock()
+    started, failed = [], []
+
+    def roll_out(item):
+        entry, container = item
+        resource = resource_of(entry)
+        ok, output, log, process = False, "", None, None
+        try:
+            with lock:
+                if failed:
+                    return
+                started.append(resource)
+                # The output goes to a file, not a pipe, so waiting for the rollout never
+                # depends on reading it.
+                log = tempfile.TemporaryFile()
+                say(f"Promoting {resource} to {entry['image']}")
+                process = subprocess.Popen(rollout_command(entry, container),
+                                           stdout=log, stderr=subprocess.STDOUT)
+        except Exception as error:  # a rollout that cannot be started counts as failed
+            output = f"{type(error).__name__}: {error}"
+        if process is not None:
+            # A rollout that has started is always waited for.
+            ok = process.wait() == 0
+            try:
+                log.seek(0)
+                output = log.read().decode(errors="replace")
+            except Exception as error:  # the result stands; only its output is missing
+                output = f"The output could not be read. {type(error).__name__}: {error}"
+        if log is not None:
+            try:
+                log.close()
+            except Exception:
+                pass
+        with lock:
+            if not ok:
+                failed.append(resource)
+            say(f"::group::{resource}: {'rolled out' if ok else 'FAILED'}\n{output.strip()}\n::endgroup::")
+
+    for group in groups:
+        if failed:
+            break
+        with ThreadPoolExecutor(max_workers=limit) as pool:
+            list(pool.map(roll_out, group))
+    if failed:
+        message = "PROD rollout failed: " + ", ".join(failed)
+        not_started = [resource_of(entry) for entry, _ in planned if resource_of(entry) not in started]
+        if not_started:
+            message += "; not started: " + ", ".join(not_started)
+        raise ValueError(message)
+
+
 def promote(manifest):
     if manifest["sha"] != os.environ["GITHUB_SHA"] or manifest["run_id"] != os.environ["GITHUB_RUN_ID"]:
         raise ValueError("Release artifact does not belong to this workflow run")
-    # Preflight every workload and image before changing PROD.
+    # Preflight every setting, workload and image before changing PROD.
+    parallel_limit()
     planned = []
     skipped = []
     images = set()
+    seen = set()
     for entry in manifest["workloads"]:
         if entry["kind"] not in {"deployment", "statefulset"} or not re.fullmatch(r"[a-z0-9-]+", entry["name"]):
             raise ValueError("Invalid workload in release artifact")
@@ -178,6 +277,9 @@ def promote(manifest):
             raise ValueError("Unexpected registry")
         digest_image(entry["image"], repo)
         resource = f"{entry['kind']}/{entry['name']}"
+        if resource in seen:
+            raise ValueError(f"{resource} is listed twice in the release artifact")
+        seen.add(resource)
         # TEST can run workloads PROD does not. Promoting never creates a
         # workload: one missing from PROD is reported and skipped, the rest of the release goes ahead.
         if not exists(PROD, resource):
@@ -207,11 +309,17 @@ def promote(manifest):
         migrate(pod)
     for image in sorted(images):
         run("docker", "buildx", "imagetools", "create", "--tag", f"{repository(image)}:prod", image)
-    # Capture orders the API StatefulSet, API Deployment, services, then frontends.
+    # The API StatefulSet, then the API Deployment; a failure stops the promotion there.
     for entry, container in planned:
-        print(f"Promoting {entry['kind']}/{entry['name']} to {entry['image']}", flush=True)
-        subprocess.run(["bash", "openshift/scripts/release/rollout.sh", PROD,
-                        entry["kind"], entry["name"], "1200s", entry["image"], container], check=True)
+        if resource_of(entry) in API_WORKLOADS:
+            say(f"Promoting {resource_of(entry)} to {entry['image']}")
+            subprocess.run(rollout_command(entry, container), check=True)
+    # Then the services and frontends, several at a time, and last the workloads that need the
+    # others to be on the new release.
+    limit = parallel_limit()
+    rest = [item for item in planned if resource_of(item[0]) not in API_WORKLOADS]
+    roll_out_together([[item for item in rest if resource_of(item[0]) not in LAST_WORKLOADS],
+                       [item for item in rest if resource_of(item[0]) in LAST_WORKLOADS]], limit)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         summary.write(f"## PROD promotion completed\n\nDeployed TEST release `{manifest['sha']}` by digest.\n")
         if skipped:

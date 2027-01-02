@@ -22,6 +22,7 @@ src/libs/**
 openshift/**
 .github/workflows/auto-deploy.yml
 .github/workflows/deploy-all.yml
+.github/workflows/_reusable-deploy-environment.yml
 .github/scripts/**
 ```
 
@@ -32,6 +33,12 @@ The workflow calls `deploy-all.yml` with `deploy_scope: changed`.
 | `dev` | `dev` | `:dev` | Runs when detected |
 | `master` | `test` | `:test` | Runs when detected |
 
+Every push to `master` that selects something deploys to TEST by itself. Deployments to one
+environment run one at a time: `_reusable-deploy-environment.yml`, which `deploy-all.yml` calls
+for the build and deployment phases, holds the `deploy-all-<environment>` concurrency group
+until its last job ends. The PROD approval is a job of `deploy-all.yml`, outside that group, so
+a release that waits for approval does not hold back the next deployment to TEST.
+
 A `master` release that passes in TEST continues to PROD after an approval:
 
 1. **Record verified TEST release** (`prepare-promotion`) runs in the `test` GitHub
@@ -41,11 +48,19 @@ A `master` release that passes in TEST continues to PROD after an approval:
 2. **Approve and promote TEST images to PROD** (`promote-prod`) runs in the `prod`
    environment, which requires a reviewer's approval. After approval,
    `promote_release.py promote`:
-   - checks every workload and image first and changes nothing if one is wrong;
+   - checks every workload and image first and changes nothing if one is wrong, or if a
+     workload is listed twice;
    - tags each image's current `:prod` as `:prod-backup` (an image released to PROD
      for the first time has no `:prod` yet and is not backed up);
    - runs the tested migration in PROD, then tags the tested digests `:prod`;
-   - rolls out the API StatefulSet, the API Deployment, the services, then the frontends.
+   - rolls out the API StatefulSet, then the API Deployment, and stops if either fails;
+   - rolls out the services and frontends together, four at a time. The repository variable
+     `PROMOTE_PARALLEL` (1 to 8) changes that number; 1 rolls them out one after another;
+   - rolls out `charts-api` last, after its callers (the API and `reporting-service`).
+
+   Each of these rollouts prints its output as one block when it ends. After a failure no
+   further rollout starts, the ones already running finish, and the job fails with the names
+   of the failed workloads and of those not started.
 
    A workload TEST runs but PROD does not have is skipped
    with a warning and listed in the summary; promotion never creates a workload. New
@@ -68,6 +83,17 @@ oc -n 9b301c-prod get secret <pipeline-token-name> -o jsonpath='{.data.token}' |
 
 Without it the approval runs and the promotion fails at the OpenShift login.
 
+Promotions run one at a time (`deploy-all-prod`), and each approval promotes only what its own
+run deployed to TEST:
+
+- While one release waits for approval or is being promoted, GitHub does not offer the approval
+  of a later release. Approve or reject the waiting one first.
+- GitHub keeps one later release queued behind it. A third release replaces the queued one,
+  whose promotion is cancelled: its changes are in TEST and are not promoted by any approval.
+- To bring PROD level with TEST after a release was rejected, cancelled or replaced, run
+  `Deploy All (Orchestrated)` for `test` with `deploy_scope: all` from `master` and approve
+  that run.
+
 ### Manual Deploy
 
 `deploy-all.yml` can also be run from the GitHub Actions UI.
@@ -83,7 +109,7 @@ service, and frontend image for the selected environment.
 
 ## Flow
 
-`deploy-all.yml` runs in fixed phases:
+`deploy-all.yml` runs `_reusable-deploy-environment.yml`, which has fixed phases:
 
 ```text
 Detect Deploy Targets

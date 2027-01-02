@@ -94,7 +94,7 @@ Run:
 
 ```powershell
 python .github/scripts/test_detect_deploy_changes.py
-actionlint .github/workflows/auto-deploy.yml .github/workflows/deploy-all.yml .github/workflows/<service>-cicd.yml
+actionlint .github/workflows/auto-deploy.yml .github/workflows/deploy-all.yml .github/workflows/_reusable-deploy-environment.yml .github/workflows/<service>-cicd.yml
 git diff --check
 ```
 

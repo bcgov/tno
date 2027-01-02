@@ -13,6 +13,7 @@ on:
       - openshift/**
       - .github/workflows/auto-deploy.yml
       - .github/workflows/deploy-all.yml
+      - .github/workflows/_reusable-deploy-environment.yml
       - .github/scripts/**
 
 permissions:
