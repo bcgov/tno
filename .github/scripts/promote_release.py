@@ -312,7 +312,7 @@ def promote(manifest):
     # The API StatefulSet, then the API Deployment; a failure stops the promotion there.
     for entry, container in planned:
         if resource_of(entry) in API_WORKLOADS:
-            print(f"Promoting {resource_of(entry)} to {entry['image']}", flush=True)
+            say(f"Promoting {resource_of(entry)} to {entry['image']}")
             subprocess.run(rollout_command(entry, container), check=True)
     # Then the services and frontends, several at a time, and last the workloads that need the
     # others to be on the new release.
