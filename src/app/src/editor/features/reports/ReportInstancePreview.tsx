@@ -20,6 +20,7 @@ import {
   Loading,
   MessageTargetKey,
   ReportPreviewStatus,
+  SafeHtml,
   Show,
   UserAccountTypeName,
   type IReportMessageModel,
@@ -157,7 +158,7 @@ const ReportInstancePreview: React.FC = () => {
       <Show visible={!!view}>
         <Col className="preview-report">
           <div className="preview-subject">
-            <div dangerouslySetInnerHTML={{ __html: view?.subject ?? '' }}></div>
+            <SafeHtml html={view?.subject ?? ''} profile="document" />
             <div>
               <Button
                 variant={ButtonVariant.link}
@@ -173,10 +174,7 @@ const ReportInstancePreview: React.FC = () => {
               </Button>
             </div>
           </div>
-          <div
-            className="preview-body"
-            dangerouslySetInnerHTML={{ __html: view?.body ?? '' }}
-          ></div>
+          <SafeHtml className="preview-body" html={view?.body ?? ''} profile="document" />
         </Col>
       </Show>
     </styled.ReportPreview>

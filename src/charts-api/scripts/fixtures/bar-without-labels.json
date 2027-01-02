@@ -1,0 +1,10 @@
+{
+  "labels": ["", "", "", "", ""],
+  "datasets": [
+    {
+      "label": "",
+      "data": [12, 19, 7, 15, 10],
+      "backgroundColor": "#4e79a7"
+    }
+  ]
+}

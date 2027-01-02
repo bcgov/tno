@@ -142,7 +142,8 @@ public static class ServiceCollectionExtensions
             .AddStorageConfig(config)
             .AddElastic(config, env)
             .AddScoped<IElasticsearchService, ElasticsearchService>()
-            .AddScoped<IReportEvidenceService, ReportEvidenceService>();
+            .AddScoped<IReportEvidenceService, ReportEvidenceService>()
+            .AddScoped<ILinkGrantService, LinkGrantService>();
 
         // Find all the configuration classes.
         var assembly = typeof(BaseService).Assembly;

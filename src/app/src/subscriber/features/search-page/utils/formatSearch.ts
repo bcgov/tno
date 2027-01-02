@@ -1,6 +1,4 @@
-import parse from 'html-react-parser';
-
-import { IFilterSettingsModel } from '@/shared';
+import { IFilterSettingsModel, parseSafeHtml } from '@/shared';
 
 /**
  * Escapes special characters in a string to be used in a regular expression.
@@ -43,7 +41,7 @@ const extractTokens = (text: string) => {
  */
 export const formatSearch = (text: string, filter: IFilterSettingsModel) => {
   if (!filter || filter.boldKeywords === false || !filter.search || !filter.search.trim()) {
-    return parse(text);
+    return parseSafeHtml(text, 'article');
   }
 
   // Extract all parentheses and their contents.
@@ -72,7 +70,7 @@ export const formatSearch = (text: string, filter: IFilterSettingsModel) => {
     }
   }
 
-  if (tokens.length === 0) return parse(text);
+  if (tokens.length === 0) return parseSafeHtml(text, 'article');
 
   let includePatterns: string[] = [];
   let excludePatterns: string[] = [];
@@ -98,7 +96,7 @@ export const formatSearch = (text: string, filter: IFilterSettingsModel) => {
   });
 
   if (includePatterns.length === 0) {
-    return parse(text);
+    return parseSafeHtml(text, 'article');
   }
 
   // Build the regular expression and bold the matched words
@@ -111,5 +109,5 @@ export const formatSearch = (text: string, filter: IFilterSettingsModel) => {
     boldedText = boldedText.replace(excludeRegex, (match) => match);
   }
 
-  return parse(boldedText);
+  return parseSafeHtml(boldedText, 'article');
 };

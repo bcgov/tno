@@ -11,6 +11,7 @@ using TNO.API.Areas.Services.Models.ContentReference;
 using TNO.API.Areas.Services.Models.Ingest;
 using TNO.Core.Exceptions;
 using TNO.Core.Extensions;
+using TNO.Core.Storage;
 using TNO.Entities;
 using TNO.Kafka.Models;
 using TNO.Models.Extensions;
@@ -108,7 +109,7 @@ public class FileMonitorAction : IngestAction<FileMonitorOptions>
         if (String.IsNullOrWhiteSpace(username)) throw new ConfigurationException($"Ingest '{manager.Ingest.Name}' source connection is missing a 'username'.");
 
         // The ingest configuration may have a different path than the root connection path.
-        remotePath = remotePath.CombineWith(manager.Ingest.GetConfigurationValue("path")?.MakeRelativePath() ?? "");
+        remotePath = CombineRemotePath(manager.Ingest, remotePath, manager.Ingest.GetConfigurationValue("path"));
         AuthenticationMethod? authMethod = null;
         if (!String.IsNullOrWhiteSpace(password))
         {
@@ -165,6 +166,12 @@ public class FileMonitorAction : IngestAction<FileMonitorOptions>
 
             foreach (var file in files)
             {
+                // Remote file names are joined to the remote and local directories, so each must stay below them.
+                if (!StoragePath.IsSafeRelative(file.Name))
+                {
+                    this.Logger.LogWarning("Skipping remote file with a name that is not a relative path.  Ingest: {name}", manager.Ingest.Name);
+                    continue;
+                }
                 await CopyFileAsync(client, manager.Ingest, remotePath.CombineWith(file.Name));
             }
         }
@@ -239,7 +246,7 @@ public class FileMonitorAction : IngestAction<FileMonitorOptions>
     {
         var outputPath = GetOutputPath(ingest);
         var fileName = Path.GetFileName(pathToFile);
-        var outputFile = outputPath.CombineWith(fileName);
+        var outputFile = StoragePath.Resolve(outputPath, fileName);
 
         if (!File.Exists(outputFile))
         {
@@ -263,9 +270,29 @@ public class FileMonitorAction : IngestAction<FileMonitorOptions>
     /// </summary>
     /// <param name="ingest"></param>
     /// <returns></returns>
-    protected string GetOutputPath(IngestModel ingest)
+    protected internal string GetOutputPath(IngestModel ingest)
     {
-        return this.Options.VolumePath.CombineWith(ingest.DestinationConnection?.GetConfigurationValue("path")?.MakeRelativePath() ?? "", $"{ingest.Source?.Code}/{GetDateTimeForTimeZone(ingest):yyyy-MM-dd}/");
+        var path = (ingest.DestinationConnection?.GetConfigurationValue("path")?.MakeRelativePath() ?? "")
+            .CombineWith($"{ingest.Source?.Code}/{GetDateTimeForTimeZone(ingest):yyyy-MM-dd}/");
+        if (!StoragePath.IsSafeRelative(path))
+            throw new ConfigurationException($"Ingest '{ingest.Name}' destination path must be a relative path.");
+        return StoragePath.Resolve(this.Options.VolumePath, path);
+    }
+
+    /// <summary>
+    /// Join the ingest's configured sub-path to the remote connection path.
+    /// </summary>
+    /// <param name="ingest"></param>
+    /// <param name="rootPath">The source connection path.</param>
+    /// <param name="subPath">The ingest's configured path.</param>
+    /// <returns></returns>
+    /// <exception cref="ConfigurationException">The sub-path is not a relative path below the connection path.</exception>
+    internal static string CombineRemotePath(IngestModel ingest, string rootPath, string? subPath)
+    {
+        var path = subPath?.MakeRelativePath() ?? "";
+        if (path.Length > 0 && !StoragePath.IsSafeRelative(path))
+            throw new ConfigurationException($"Ingest '{ingest.Name}' 'path' must be a relative path.");
+        return rootPath.CombineWith(path);
     }
 
     /// <summary>
@@ -275,7 +302,8 @@ public class FileMonitorAction : IngestAction<FileMonitorOptions>
     /// <returns></returns>
     protected string GetInputPath(IngestModel ingest)
     {
-        return (ingest.SourceConnection?.GetConfigurationValue("path") ?? "").CombineWith(ingest.GetConfigurationValue("path")?.MakeRelativePath() ?? "", $"{GetDateTimeForTimeZone(ingest):yyyy/MM/dd}/");
+        return CombineRemotePath(ingest, ingest.SourceConnection?.GetConfigurationValue("path") ?? "", ingest.GetConfigurationValue("path"))
+            .CombineWith($"{GetDateTimeForTimeZone(ingest):yyyy/MM/dd}/");
     }
 
     /// <summary>

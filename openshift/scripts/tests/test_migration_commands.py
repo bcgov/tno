@@ -19,8 +19,22 @@ args = sys.argv[1:]
 text = ' '.join(args)
 with open(os.environ['CALLS'], 'a') as log:
     log.write(command + ' ' + text + '\n')
-if command == 'curl':
-    print('200', end='')
+if command == 'uname':
+    print('MINGW64_NT-10.0')
+elif command == 'jq':
+    # Windows builds of jq end lines with CRLF.
+    sys.stdout.write('mock-user\r\n' if '.username' in text else 'mock-password\r\n')
+elif command == 'curl':
+    body = os.environ.get('MANIFEST_BODY')
+    if body and '-I' in args:
+        print('Content-Type: application/vnd.oci.image.index.v1+json\r')
+    elif body and 'PUT' in args:
+        pathlib.Path(os.environ['MANIFEST']).write_bytes(sys.stdin.buffer.read())
+        print('201', end='')
+    elif body and '/manifests/' in text and '-o' not in args:
+        sys.stdout.write(body)
+    else:
+        print('200', end='')
 elif command == 'oc':
     if os.environ.get('WORKLOAD_IMAGE'):
         if '.spec.template.spec.containers[0].image' in text and 'nginx' not in args:
@@ -115,7 +129,31 @@ class MigrationCommands(unittest.TestCase):
         self.assertNotIn('content-service@sha256:recovery', calls)
         self.assertIn('set image deployment/content-service application=example.azurecr.io/content-service:prod', calls)
         self.assertIn('rollout status deployment/content-service', calls)
-        self.assertNotIn('oc patch deployment/content-service', calls)
+        # The restart is a patch of the pod template; the Recreate strategy is never patched.
+        patches = [line for line in calls.splitlines() if line.startswith('oc patch deployment/content-service')]
+        self.assertEqual(len(patches), 1, patches)
+        self.assertIn('kubectl.kubernetes.io/restartedAt', patches[0])
+        self.assertNotIn('"strategy"', patches[0])
+
+    def test_retag_copies_every_platform(self):
+        # Without --all, skopeo looks for an image matching the operator's own OS and fails on macOS.
+        self.run_do('deploy', '-e', 'prod', '-n', 'content-service', '-t', 'test',
+                    WORKLOAD_IMAGE='example.azurecr.io/content-service:prod')
+        self.assertIn('skopeo copy --all ', self.calls())
+
+    def test_windows_retag_keeps_manifest_bytes_and_strips_carriage_returns(self):
+        for command in ('uname', 'jq'):
+            path = self.root / 'bin' / command
+            path.write_text(MOCK)
+            path.chmod(0o755)
+        body = '{\n  "manifests": []\n}\n'
+        self.run_deploy('prod', 'test', 'content-service', MANIFEST_BODY=body,
+                        WORKLOAD_IMAGE='example.azurecr.io/content-service:prod')
+        self.assertEqual((self.root / 'job.yaml').read_bytes(), body.encode())
+        calls = (self.root / 'calls').read_bytes()
+        self.assertIn(b'-u mock-user:mock-password ', calls)
+        self.assertNotIn(b'\r', calls)
+        self.assertNotIn(b'skopeo copy', calls)
 
     def test_image_commands(self):
         for target in ('build', 'push', 'pull'):

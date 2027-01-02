@@ -10,5 +10,5 @@ if [ ! $1 ]; then
 fi
 SERVICE=$1
 
-# The web app uses npm (package-lock.json); the charts API (src/charts-api) still uses Yarn.
+# The web app (src/app) and the charts API (src/charts-api) both use npm (package-lock.json).
 docker exec -it "tno-$SERVICE" bash -c "if [ -f package-lock.json ]; then npm ci; else yarn install; fi"

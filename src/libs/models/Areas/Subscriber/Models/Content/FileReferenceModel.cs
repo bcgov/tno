@@ -71,34 +71,4 @@ public class FileReferenceModel : AuditColumnsModel
         this.IsUploaded = entity.IsUploaded;
     }
     #endregion
-
-    #region Methods
-    /// <summary>
-    /// Creates a new instance of a FileReference object.
-    /// </summary>
-    /// <param name="contentId"></param>
-    /// <returns></returns>
-    public Entities.FileReference ToEntity(long contentId)
-    {
-        var entity = (Entities.FileReference)this;
-        entity.ContentId = contentId;
-        return entity;
-    }
-
-    /// <summary>
-    /// Explicit cast to entity.
-    /// </summary>
-    /// <param name="model"></param>
-    public static explicit operator Entities.FileReference(FileReferenceModel model)
-    {
-        return new Entities.FileReference(model.ContentId, model.ContentType, model.FileName, model.Path)
-        {
-            Id = model.Id,
-            Size = model.Size,
-            RunningTime = model.RunningTime,
-            IsUploaded = model.IsUploaded,
-            Version = model.Version ?? 0,
-        };
-    }
-    #endregion
 }

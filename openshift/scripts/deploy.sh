@@ -165,6 +165,14 @@ if ! docker info &>/dev/null 2>&1; then
 fi
 
 [[ "$_missing" == true ]] && exit 1
+
+# Windows builds of these tools end lines with CRLF, and $(...) keeps the CR, which corrupts
+# credentials. Strip it, and keep each tool's own exit status.
+if [[ "$_is_windows" == true ]]; then
+  jq () { command jq "$@" | tr -d '\r'; return "${PIPESTATUS[0]}"; }
+  python3 () { command python3 "$@" | tr -d '\r'; return "${PIPESTATUS[0]}"; }
+  az () { command az "$@" | tr -d '\r'; return "${PIPESTATUS[0]}"; }
+fi
 # -------------------------------------------------------
 
 oc project 9b301c-tools
@@ -374,7 +382,9 @@ acr_verify () {
 if [[ "$_tag_tool" == "skopeo" ]]; then
   acr_tag () {
     local image=$1
-    if ! skopeo copy \
+    # --all copies a multi-platform index as it is, keeping its digest. Without it skopeo picks
+    # the image for the machine running this script, which fails on macOS (no darwin image).
+    if ! skopeo copy --all \
         --src-creds "$ACR_USER:$ACR_PASS" \
         --dest-creds "$ACR_USER:$ACR_PASS" \
         "docker://$ACR_HOST/$image:$tag" \
@@ -401,18 +411,16 @@ else
       exit 1
     fi
 
-    # Fetch the source manifest body
-    local _manifest
-    _manifest=$(curl -sf -u "$ACR_USER:$ACR_PASS" \
-      -H "Accept: $_accept" \
-      "https://$ACR_HOST/v2/$image/manifests/$tag")
-
-    # Push the manifest under the new tag (no layer download)
+    # Push the manifest under the new tag (no layer download). It is piped byte for byte: a
+    # shell variable would drop trailing newlines and so change the image digest.
     local _put_status
-    _put_status=$(curl -sf -o /dev/null -w "%{http_code}" -u "$ACR_USER:$ACR_PASS" \
+    _put_status=$(curl -sf -u "$ACR_USER:$ACR_PASS" \
+      -H "Accept: $_accept" \
+      "https://$ACR_HOST/v2/$image/manifests/$tag" \
+      | curl -sf -o /dev/null -w "%{http_code}" -u "$ACR_USER:$ACR_PASS" \
       -X PUT \
       -H "Content-Type: $_ctype" \
-      -d "$_manifest" \
+      --data-binary @- \
       "https://$ACR_HOST/v2/$image/manifests/$env")
     if [[ "$_put_status" != "201" && "$_put_status" != "200" ]]; then
       echo "ERROR: Failed to tag $image ($tag → $env) — ACR returned HTTP $_put_status."

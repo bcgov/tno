@@ -1,4 +1,4 @@
-import { ContentTypeName } from '@/shared';
+import { ContentTypeName, SafeHtml } from '@/shared';
 import { dayjs } from '@/shared/utils/date';
 
 import { IReportInstanceContentForm } from '../interfaces';
@@ -41,10 +41,7 @@ export const ReportContentInlineText: React.FC<IReportContentInlineTextProps> = 
   }
 
   return (
-    <div
-      className="report-content-inline-text"
-      dangerouslySetInnerHTML={{ __html: contentDetails }}
-    />
+    <SafeHtml className="report-content-inline-text" html={contentDetails} profile="article" />
     //   {contentDetails}
     // </div>
   );

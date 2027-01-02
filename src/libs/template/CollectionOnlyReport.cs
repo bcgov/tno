@@ -33,7 +33,7 @@ public static class CollectionOnlyReport
         {
             characters += SectionOverheadCharacters + section.Name.Length + section.Settings.Label.Length;
             foreach (var content in section.Content)
-                characters += ReportSizeLimit.HeadlineOverheadCharacters + content.Headline.Length;
+                characters += ReportSizeLimit.HeadlineOverheadCharacters + content.PlainHeadline.Length;
             ReportSizeLimit.Validate(characters);
         }
     }
@@ -58,7 +58,7 @@ public static class CollectionOnlyReport
                 .Append(" (").Append(content.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)).Append(")</h2>");
             html.Append("<ol>");
             foreach (var story in content)
-                html.Append("<li>").Append(WebUtility.HtmlEncode(story.Headline)).Append("</li>");
+                html.Append("<li>").Append(WebUtility.HtmlEncode(story.PlainHeadline)).Append("</li>");
             html.Append("</ol>");
         }
         return html.ToString();

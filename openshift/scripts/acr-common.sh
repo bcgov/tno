@@ -92,8 +92,7 @@ resolve_image() {
       if [ "$environment" = "local" ]; then
         DOCKERFILE=${DOCKERFILE:-src/charts-api/Dockerfile.local}
       else
-        # The image CI builds and pushes. Dockerfile.open is for the in-cluster BuildConfig: its
-        # base image is in the cluster's internal registry, which is unreachable from elsewhere.
+        # The image CI builds and pushes.
         DOCKERFILE=${DOCKERFILE:-src/charts-api/Dockerfile}
       fi
       ;;

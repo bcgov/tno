@@ -1,0 +1,10 @@
+{
+  "labels": ["Positive", "Neutral", "Negative"],
+  "datasets": [
+    {
+      "label": "Sentiment",
+      "data": [45, 35, 20],
+      "backgroundColor": ["#59a14f", "#edc948", "#e15759"]
+    }
+  ]
+}

@@ -1,15 +1,23 @@
-import { BubbleDataPoint, ChartData, ChartTypeRegistry, Point } from 'chart.js';
 import { applyChartJsOptions } from './applyChartJsOptions';
 
 /**
- * Convert JSON string value from base64 to ChartJS configuration object.
+ * Convert a base64 string value to the JSON object it holds. The text is UTF-8.
  * @param data Base64 string value.
  * @returns Object parsed from 'data'.
  */
+export const convertBase64ToJson = (data: string) => {
+  return JSON.parse(Buffer.from(data, 'base64').toString('utf8'));
+};
+
+/**
+ * Convert JSON string value from base64 to ChartJS options, with the defaults and the data label
+ * formatter applied.
+ * @param data Base64 string value.
+ * @returns Object parsed from 'data'.
+ * @throws ValidationError when the data label formatter is not one this service has.
+ */
 export const convertBase64ConfigToChartJsConfig = (data: string) => {
-  const chartJsConfigAsJson = Buffer.from(data, 'base64').toString('ascii');
-  const chartJsConfig = JSON.parse(chartJsConfigAsJson);
-  return applyChartJsOptions(chartJsConfig);
+  return applyChartJsOptions(convertBase64ToJson(data));
 };
 
 /**
@@ -28,65 +36,4 @@ export const removeUnsetColors = <T extends { datasets?: any[] }>(data: T): T =>
     if (isUnset(dataset?.borderColor)) delete dataset.borderColor;
   });
   return data;
-};
-
-/**
- * Evaluate any possible scripts within the data or config.
- * @param data JSON object may contain chart config, or chart data.
- */
-export const evalScripts = (
-  data: ChartData<
-    keyof ChartTypeRegistry,
-    (number | [number, number] | Point | BubbleDataPoint | null)[],
-    unknown
-  >,
-): ChartData<
-  keyof ChartTypeRegistry,
-  (number | [number, number] | Point | BubbleDataPoint | null)[],
-  unknown
-> => {
-  if (data.datasets && data.datasets.length) {
-    for (let i = 0; i < data.datasets.length; i++) {
-      const dataset = data.datasets[i];
-      try {
-        const isArray = Array.isArray(dataset.backgroundColor);
-        if (
-          dataset.backgroundColor &&
-          !isArray &&
-          typeof dataset.backgroundColor === 'string' &&
-          dataset.backgroundColor[0] === '('
-        )
-          dataset.backgroundColor = eval(dataset.backgroundColor);
-      } catch (ex) {
-        console.error('Failed to eval dataset.backgroundColor', ex);
-        dataset.backgroundColor = undefined;
-      }
-      try {
-        const isArray = Array.isArray(dataset.borderColor);
-        if (
-          dataset.borderColor &&
-          !isArray &&
-          typeof dataset.borderColor === 'string' &&
-          dataset.borderColor[0] === '('
-        )
-          dataset.borderColor = eval(dataset.borderColor);
-      } catch (ex) {
-        console.error('Failed to eval dataset.borderColor', ex);
-        dataset.borderColor = undefined;
-      }
-    }
-  }
-
-  return data;
-};
-
-/**
- * Convert JSON object to a base64 string.
- * @param data JSON object that will be converted to base64 string.
- * @returns Base64 string data.
- */
-export const convertChartJsConfigToBase64String = (data: object) => {
-  const json = JSON.stringify(data);
-  const b = Buffer.from(json);
-  return b.toString('base64');
 };

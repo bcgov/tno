@@ -447,7 +447,7 @@ public class ReportAISectionGenerator
                 var storySections = labels.TryGetValue(content.Id, out var list) ? list.ToArray() : new[] { SectionLabel(section) };
                 stories.Add(new SynthesisStory(
                     content.Id,
-                    fields.Contains("headline") ? content.Headline : "",
+                    fields.Contains("headline") ? content.PlainHeadline : "",
                     BuildMetadata(content, fields, storySections),
                     BuildStoryText(content, fields),
                     viewContentUrl != null ? $"{viewContentUrl}{content.Id}" : null,
@@ -475,7 +475,7 @@ public class ReportAISectionGenerator
             ("mediaType", content.MediaType?.Name),
             ("series", content.Series?.Name ?? content.OtherSeries),
             ("publishedOn", content.PublishedOn?.ToString("yyyy-MM-dd HH:mm 'UTC'")),
-            ("byline", content.Byline),
+            ("byline", content.PlainByline),
             ("contributor", content.Contributor?.Name),
         };
         foreach (var (key, value) in parts.Where(p => fields.Contains(p.Key) && !String.IsNullOrWhiteSpace(p.Value)))

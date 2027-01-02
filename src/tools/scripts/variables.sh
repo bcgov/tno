@@ -101,6 +101,24 @@ then
 fi
 
 ######################################################################
+# Charts service caller key
+######################################################################
+
+# The charts service requires this key in the X-Charts-Key header. The API and the
+# reporting service send it as Charts__ApiKey.
+export chartsApiKey=$(read_env CHARTS_API_KEY ./src/charts-api/.env)
+if [ -z "$chartsApiKey" ]
+then
+    chartsApiKey=$(read_env Charts__ApiKey ./src/api/.env)
+fi
+if [ -z "$chartsApiKey" ]
+then
+    echo 'A key for the charts service is randomly being generated.'
+    chartsApiKey=$(random_value)$(random_value)
+fi
+export chartsApiKey
+
+######################################################################
 # Asure configuration
 ######################################################################
 

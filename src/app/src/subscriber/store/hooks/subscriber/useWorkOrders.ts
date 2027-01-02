@@ -14,7 +14,7 @@ import { useAjaxWrapper } from '..';
 interface IWorkOrderController {
   findWorkOrders: (filter: IWorkOrderFilter) => Promise<IPaged<IWorkOrderModel>>;
   transcribe: (content: IContentModel) => Promise<AxiosResponse<IWorkOrderModel>>;
-  transcribeAnonymous: (contentId: number, uid: number) => Promise<AxiosResponse<any>>;
+  requestTranscript: (contentId: number) => Promise<AxiosResponse<IWorkOrderModel>>;
 }
 
 export const useWorkOrders = (): [any, IWorkOrderController] => {
@@ -34,11 +34,15 @@ export const useWorkOrders = (): [any, IWorkOrderController] => {
           api.transcribe(content),
         )) as AxiosResponse<IWorkOrderModel>;
       },
-      transcribeAnonymous: async (contentId: number, uid: number) => {
-        const response = await dispatch<any>('transcribe-content-anonymous', () =>
-          api.transcribeAnonymous(contentId, uid),
+      requestTranscript: async (contentId: number) => {
+        // The page shows the outcome itself, so errors are thrown without the global error message.
+        return await dispatch<IWorkOrderModel>(
+          'request-transcript',
+          () => api.requestTranscript(contentId),
+          undefined,
+          false,
+          true,
         );
-        return response.data as any;
       },
     }),
     [api, dispatch],

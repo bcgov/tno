@@ -146,8 +146,7 @@ jobs:
       - uses: actions/setup-node@v6
         if: matrix.name == 'charts-api'
         with:
-          node-version: 18
-          package-manager-cache: false
+          node-version-file: src/charts-api/.nvmrc
       - name: Validate component before publishing
         env:
           COMPONENT: ${{ matrix.name }}
@@ -163,8 +162,12 @@ jobs:
             npm run build
           elif [ "$COMPONENT" = charts-api ]; then
             cd src/charts-api
-            yarn install --immutable
-            yarn run build
+            npm ci --no-audit --no-fund
+            npm run lint
+            npm run check
+            npm run typecheck
+            npm test
+            npm run build
           else
             projects=("$(dirname "$DOCKERFILE")"/*.csproj)
             test "${#projects[@]}" -eq 1

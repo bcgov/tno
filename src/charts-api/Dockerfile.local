@@ -1,22 +1,21 @@
-FROM node:18-bookworm
+FROM node:26-bookworm
 
-RUN apt-get update && apt-get install -qq -y --no-install-recommends \
-  nano build-essential libpq-dev yarn
-
-RUN apt-get update
-RUN apt-get install -y build-essential libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev
+# Build packages for canvas, used when npm cannot download its prebuilt binary.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends nano build-essential libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev \
+  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/app
-COPY .yarn ./.yarn
-COPY package*.json yarn.lock .yarnrc.yml ./
 
-RUN yarn set version 3.x
-RUN npx update-browserslist-db@latest
-RUN yarn
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci --no-audit --no-fund
+
 COPY . .
-RUN yarn run build
+# The server reads its static files from build/public beside build/dist; copy them there explicitly.
+RUN npm run build \
+  && mkdir -p build/public \
+  && cp -R public/. build/public/
 
 EXPOSE 8080
 
-CMD ["yarn", "start:dev"]
-# ENTRYPOINT ["tail", "-f", "/dev/null"]
+CMD ["npm", "run", "start:dev"]

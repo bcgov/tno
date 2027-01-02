@@ -9,6 +9,7 @@ import {
   MessageTargetKey,
   ReportPreviewStatus,
   Row,
+  SafeHtml,
 } from '@/shared';
 import { useApiHub, useApp, useReportInstances } from '@/subscriber/store/hooks';
 import { useProfileStore } from '@/subscriber/store/slices';
@@ -91,10 +92,7 @@ export const ReportView = () => {
       </div>
       <ReportPreviewStatus isRequesting={isLoading} sections={aiSections} />
       <Col className="preview-report">
-        <div
-          className="preview-subject"
-          dangerouslySetInnerHTML={{ __html: output?.subject ?? '' }}
-        ></div>
+        <SafeHtml className="preview-subject" html={output?.subject} profile="document" />
         <ReportBody html={output?.body ?? ''} />
       </Col>
     </styled.ReportView>

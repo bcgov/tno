@@ -13,6 +13,7 @@ using TNO.Ches;
 using TNO.Ches.Configuration;
 using TNO.Core.Exceptions;
 using TNO.Core.Extensions;
+using TNO.Core.Storage;
 using TNO.Entities;
 using TNO.Kafka;
 using TNO.Kafka.Models;
@@ -909,7 +910,7 @@ public class ContentManager : ServiceManager<ContentOptions>
     /// <returns></returns>
     private async Task<ContentModel> CopyFileFromLocalVolumeAsync(SourceContent model, ContentModel content)
     {
-        var fullPath = this.Options.VolumePath.CombineWith(model.FilePath.MakeRelativePath());
+        var fullPath = ResolveLocalFilePath(this.Options.VolumePath, model.FilePath);
         if (File.Exists(fullPath))
         {
             var file = File.OpenRead(fullPath);
@@ -922,6 +923,33 @@ public class ContentManager : ServiceManager<ContentOptions>
             this.Logger.LogWarning("File not found.  Content ID: {id}, File: {path}", content.Id, fullPath);
         }
         return content;
+    }
+
+    /// <summary>
+    /// Resolve the content's file path under the local volume.
+    /// </summary>
+    /// <param name="volumePath">The configured volume path.</param>
+    /// <param name="filePath">The file path in the source content.</param>
+    /// <returns>The full path below the volume.</returns>
+    /// <exception cref="ArgumentException">The path is not below the volume.</exception>
+    internal static string ResolveLocalFilePath(string volumePath, string? filePath)
+    {
+        return StoragePath.Resolve(volumePath, filePath.MakeRelativePath());
+    }
+
+    /// <summary>
+    /// Join the content's file path to the remote data location path.
+    /// </summary>
+    /// <param name="rootPath">The data location connection path.</param>
+    /// <param name="filePath">The file path in the source content.</param>
+    /// <returns>The remote path.</returns>
+    /// <exception cref="ArgumentException">The path is not a relative path below the data location path.</exception>
+    internal static string CombineRemoteFilePath(string rootPath, string? filePath)
+    {
+        var path = filePath.MakeRelativePath();
+        if (!StoragePath.IsSafeRelative(path))
+            throw new ArgumentException("The file path must be a relative path below the data location.", nameof(filePath));
+        return rootPath.CombineWith(path);
     }
 
     /// <summary>
@@ -941,6 +969,7 @@ public class ContentManager : ServiceManager<ContentOptions>
         var keyFileName = connection.GetConfigurationValue("keyFileName");
         var path = connection.GetConfigurationValue("path");
         var port = connection.GetConfigurationValue<int?>("port");
+        var remoteFilePath = CombineRemoteFilePath(path, model.FilePath);
 
         AuthenticationMethod authMethod;
         if (!String.IsNullOrWhiteSpace(password))
@@ -972,7 +1001,7 @@ public class ContentManager : ServiceManager<ContentOptions>
         Stream? file = null;
         try
         {
-            var fullPath = path.CombineWith(model.FilePath.MakeRelativePath()).Replace("~/", $"{client.WorkingDirectory}/");
+            var fullPath = remoteFilePath.Replace("~/", $"{client.WorkingDirectory}/");
             if (client.Exists(fullPath))
             {
                 var fileName = Path.GetFileName(fullPath);

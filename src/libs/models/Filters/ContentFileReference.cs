@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using FTTLib;
 using Microsoft.AspNetCore.Http;
 using TNO.Entities;
@@ -250,6 +251,58 @@ public class ContentFileReference : IReadonlyFileReference
 
     #region Methods
     /// <summary>
+    /// Characters outside letters, digits, '.', '_' and '-'.
+    /// </summary>
+    private static readonly Regex StorageNameDisallowed = new("[^A-Za-z0-9._-]", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Runs of more than one underscore.
+    /// </summary>
+    private static readonly Regex RepeatedUnderscores = new("_{2,}", RegexOptions.Compiled);
+
+    /// <summary>
+    /// A file extension of one to ten letters or digits.
+    /// </summary>
+    private static readonly Regex AllowedExtension = new(@"^\.[A-Za-z0-9]{1,10}$", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Maximum length of the source name part of a storage name.
+    /// </summary>
+    private const int MaxSourceNameLength = 100;
+
+    /// <summary>
+    /// Generate the source name part of a storage name from 'content.OtherSource'.
+    /// Only letters, digits, '.', '_' and '-' are kept, other characters become '_',
+    /// repeated '_' collapse to one, leading dots are removed and the length is capped.
+    /// </summary>
+    /// <param name="content"></param>
+    /// <returns></returns>
+    /// <exception cref="ArgumentException"></exception>
+    private static string GenerateSourceName(Content content)
+    {
+        var source = content.OtherSource ?? "";
+        if (!String.IsNullOrWhiteSpace(source))
+        {
+            source = StorageNameDisallowed.Replace(source.Replace(' ', '_'), "_");
+            source = RepeatedUnderscores.Replace(source, "_").TrimStart('.');
+            if (source.Length > MaxSourceNameLength) source = source[..MaxSourceNameLength];
+        }
+        if (String.IsNullOrWhiteSpace(source)) throw new ArgumentException("Parameter 'content.OtherSource' cannot be null, empty, or whitespace.", nameof(content));
+        return source;
+    }
+
+    /// <summary>
+    /// Get the extension of the specified file name when it is a '.' followed by one to ten letters or digits, otherwise an empty string.
+    /// </summary>
+    /// <param name="file"></param>
+    /// <returns></returns>
+    private static string GenerateExtension(string file)
+    {
+        var extension = System.IO.Path.GetExtension(file) ?? "";
+        return AllowedExtension.IsMatch(extension) ? extension : "";
+    }
+
+    /// <summary>
     /// Generate the file path and name.
     /// </summary>
     /// <param name="content"></param>
@@ -258,7 +311,7 @@ public class ContentFileReference : IReadonlyFileReference
     public static string GenerateFilePath(Content content, IFormFile file)
     {
         var fileName = GenerateFileName(content, file);
-        return System.IO.Path.Combine(content.OtherSource.Replace(' ', '_'), fileName);
+        return System.IO.Path.Combine(GenerateSourceName(content), fileName);
     }
 
     /// <summary>
@@ -270,7 +323,7 @@ public class ContentFileReference : IReadonlyFileReference
     public static string GenerateFileName(Content content, IFormFile file)
     {
         if (content.Id == 0) throw new ArgumentException("Parameter 'content.Id' must be greater than zero.", nameof(content));
-        if (String.IsNullOrWhiteSpace(content.OtherSource.Replace(' ', '_'))) throw new ArgumentException("Parameter 'content.OtherSource' cannot be null, empty, or whitespace.", nameof(content));
+        GenerateSourceName(content);
 
         return GenerateFileName(content, file.FileName);
     }
@@ -284,7 +337,7 @@ public class ContentFileReference : IReadonlyFileReference
     public static string GenerateFilePath(Content content, string file)
     {
         var fileName = GenerateFileName(content, file);
-        return System.IO.Path.Combine(content.OtherSource.Replace(' ', '_'), fileName);
+        return System.IO.Path.Combine(GenerateSourceName(content), fileName);
     }
 
     /// <summary>
@@ -297,9 +350,9 @@ public class ContentFileReference : IReadonlyFileReference
     public static string GenerateFileName(Content content, string file)
     {
         if (content.Id == 0) throw new ArgumentException("Parameter 'content.Id' must be greater than zero.", nameof(content));
-        if (String.IsNullOrWhiteSpace(content.OtherSource.Replace(' ', '_'))) throw new ArgumentException("Parameter 'content.OtherSource' cannot be null, empty, or whitespace.", nameof(content));
+        var source = GenerateSourceName(content);
 
-        return $"{content.OtherSource.Replace(' ', '_')}-{content.Id}{System.IO.Path.GetExtension(file)}";
+        return $"{source}-{content.Id}{GenerateExtension(file)}";
     }
 
     /// <summary>

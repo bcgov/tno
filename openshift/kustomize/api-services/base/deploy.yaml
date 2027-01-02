@@ -288,6 +288,12 @@ spec:
                 secretKeyRef:
                   name: ches
                   key: PASSWORD
+            # Overlays patch env entries by position; new entries go at the end of this list.
+            - name: Charts__ApiKey
+              valueFrom:
+                secretKeyRef:
+                  name: charts-api
+                  key: API_KEY
 
           livenessProbe:
             httpGet:

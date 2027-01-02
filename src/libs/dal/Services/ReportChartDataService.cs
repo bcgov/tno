@@ -101,7 +101,7 @@ public class ReportChartDataService : BaseService, IReportChartDataService
 
         var result = new ReportChartDataResult
         {
-            Data = Convert(settings, reader, sections, request.SectionLabels),
+            Data = Convert(settings, reader, sections, request.SectionLabels, this.Logger),
             DocCount = reader.DocCount,
             Truncated = reader.Truncated,
         };
@@ -361,9 +361,15 @@ public class ReportChartDataService : BaseService, IReportChartDataService
     }
 
     /// <summary>
-    /// Convert the cells into Chart.js datasets.
+    /// Convert the cells into Chart.js datasets. A dataset whose colours follow the sentiment of
+    /// its values is given one colour for each value.
     /// </summary>
-    public static ChartDataModel Convert(ChartSectionSettingsModel settings, ChartAggregationReader reader, IReadOnlyList<string> sections, IDictionary<string, string?> sectionLabels)
+    /// <param name="settings"></param>
+    /// <param name="reader"></param>
+    /// <param name="sections"></param>
+    /// <param name="sectionLabels"></param>
+    /// <param name="logger">Receives a warning when a configured colour is not valid.</param>
+    public static ChartDataModel Convert(ChartSectionSettingsModel settings, ChartAggregationReader reader, IReadOnlyList<string> sections, IDictionary<string, string?> sectionLabels, ILogger? logger = null)
     {
         var isSentiment = settings.DatasetValue == "sentiment";
         var cells = reader.Cells;
@@ -382,18 +388,20 @@ public class ReportChartDataService : BaseService, IReportChartDataService
         var datasets = datasetKeys.Select((datasetKey, index) =>
         {
             var colorIndex = settings.ApplyColorToValue ? -1 : index;
+            // The values come first, because colours that follow sentiment are chosen for each value.
+            var data = labelKeys.Select(labelKey =>
+            {
+                cells.TryGetValue((datasetKey, labelKey), out var cell);
+                if (!isSentiment) return (double?)(cell?.Count ?? 0);
+                // Through an int, because rounding a small negative gives -0, which a chart would label.
+                return cell?.SentimentCount > 0 ? (int)Math.Round(cell.SentimentSum / cell.SentimentCount, MidpointRounding.AwayFromZero) : null;
+            }).ToArray();
             return new ChartDatasetModel
             {
                 Label = GetLabel(settings.Dataset, datasetKey, isSentiment, sectionLabels),
-                Data = labelKeys.Select(labelKey =>
-                {
-                    cells.TryGetValue((datasetKey, labelKey), out var cell);
-                    if (!isSentiment) return (double?)(cell?.Count ?? 0);
-                    // Through an int, because rounding a small negative gives -0, which a chart would label.
-                    return cell?.SentimentCount > 0 ? (int)Math.Round(cell.SentimentSum / cell.SentimentCount, MidpointRounding.AwayFromZero) : null;
-                }).ToArray(),
-                BackgroundColor = ParseColors(settings.DatasetColors, colorIndex, settings, datasetKey),
-                BorderColor = ParseColors(settings.DatasetBorderColors, colorIndex, settings, datasetKey),
+                Data = data,
+                BackgroundColor = ParseColors(settings.DatasetColors, colorIndex, settings, datasetKey, data, logger),
+                BorderColor = ParseColors(settings.DatasetBorderColors, colorIndex, settings, datasetKey, data, logger),
                 SpanGaps = true,
                 BorderWidth = 2,
                 MinBarLength = settings.MinBarLength,
@@ -435,12 +443,19 @@ public class ReportChartDataService : BaseService, IReportChartDataService
         };
     }
 
-    private static JsonElement? ParseColors(string[]? colors, int index, ChartSectionSettingsModel settings, string datasetKey)
+    /// <summary>
+    /// Provide the colours of a dataset. Colours that follow sentiment become one colour for
+    /// each of the dataset's values.
+    /// </summary>
+    private static JsonElement? ParseColors(string[]? colors, int index, ChartSectionSettingsModel settings, string datasetKey, double?[] values, ILogger? logger)
     {
-        var fragment = ChartColors.GetColors(colors, index, settings.Dataset, datasetKey, settings.DatasetValue);
+        var fragment = ChartColors.GetColors(colors, index, settings.Dataset, datasetKey, settings.DatasetValue, logger);
         if (String.IsNullOrEmpty(fragment)) return null;
         using var document = JsonDocument.Parse(fragment);
-        return document.RootElement.Clone();
+        var element = document.RootElement;
+        if (element.ValueKind == JsonValueKind.String && ChartColors.TryParseSentiment(element.GetString(), out var palette))
+            return JsonSerializer.SerializeToElement(ChartColors.Expand(palette, values));
+        return element.Clone();
     }
 
     private static Elastic.Models.AggregationRootModel MergeBuckets(Elastic.Models.AggregationRootModel left, Elastic.Models.AggregationRootModel right)

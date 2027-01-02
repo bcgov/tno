@@ -1,11 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "typescript",
-    "react",
-    "import",
-    "jsx-a11y"
-  ],
+  "plugins": ["typescript", "react", "import", "jsx-a11y"],
   "categories": {
     "correctness": "off",
     "suspicious": "off",
@@ -19,11 +14,7 @@
     "browser": true,
     "es2024": true
   },
-  "ignorePatterns": [
-    "dist",
-    "coverage",
-    "node_modules"
-  ],
+  "ignorePatterns": ["dist", "coverage", "node_modules"],
   "rules": {
     "react/jsx-key": "error",
     "react/rules-of-hooks": "error",
@@ -58,15 +49,9 @@
     ],
     "no-useless-constructor": "warn",
     "array-callback-return": "warn",
-    "eqeqeq": [
-      "warn",
-      "smart"
-    ],
+    "eqeqeq": ["warn", "smart"],
     "no-caller": "warn",
-    "no-cond-assign": [
-      "warn",
-      "except-parens"
-    ],
+    "no-cond-assign": ["warn", "except-parens"],
     "no-const-assign": "warn",
     "no-control-regex": "warn",
     "no-delete-var": "warn",
@@ -182,6 +167,17 @@
       "toolbar",
       "top"
     ],
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "html-react-parser",
+            "message": "Render HTML with the SafeHtml component or parseSafeHtml from @/shared."
+          }
+        ]
+      }
+    ],
     "import/first": "error",
     "import/no-amd": "error",
     "import/no-anonymous-default-export": "warn",
@@ -196,6 +192,7 @@
         "allowAllCaps": true
       }
     ],
+    "react/no-danger": "error",
     "react/no-danger-with-children": "warn",
     "react/no-direct-mutation-state": "warn",
     "react/no-is-mounted": "warn",
@@ -226,26 +223,93 @@
   },
   "overrides": [
     {
-      "files": [
-        "src/editor/**"
-      ],
+      "files": ["src/editor/**"],
       "rules": {
         "no-console": [
           "error",
           {
-            "allow": [
-              "error",
-              "debug"
+            "allow": ["error", "debug"]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/shared/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "html-react-parser",
+                "message": "Render HTML with the SafeHtml component or parseSafeHtml from @/shared."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@/editor",
+                  "@/editor/*",
+                  "@/subscriber",
+                  "@/subscriber/*",
+                  "**/editor/**",
+                  "**/subscriber/**"
+                ],
+                "message": "Shared code must not import a design."
+              }
             ]
           }
         ]
       }
     },
     {
-      "files": [
-        "src/shared/**"
-      ],
+      "files": ["src/editor/**"],
       "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "html-react-parser",
+                "message": "Render HTML with the SafeHtml component or parseSafeHtml from @/shared."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@/subscriber", "@/subscriber/*", "**/subscriber/**"],
+                "message": "The editor design must not import the subscriber design."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/subscriber/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "html-react-parser",
+                "message": "Render HTML with the SafeHtml component or parseSafeHtml from @/shared."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@/editor", "@/editor/*", "**/editor/**"],
+                "message": "The subscriber design must not import the editor design."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/shared/components/safe-html/**"],
+      "rules": {
+        "react/no-danger": "off",
         "no-restricted-imports": [
           "error",
           {
@@ -268,46 +332,13 @@
     },
     {
       "files": [
-        "src/editor/**"
+        "src/shared/features/errors/401/Unauthenticated.tsx",
+        "src/shared/features/errors/403/NotAuthorized.tsx",
+        "src/shared/features/errors/404/NotFound.tsx",
+        "src/shared/features/errors/500/InternalServerError.tsx"
       ],
       "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@/subscriber",
-                  "@/subscriber/*",
-                  "**/subscriber/**"
-                ],
-                "message": "The editor design must not import the subscriber design."
-              }
-            ]
-          }
-        ]
-      }
-    },
-    {
-      "files": [
-        "src/subscriber/**"
-      ],
-      "rules": {
-        "no-restricted-imports": [
-          "error",
-          {
-            "patterns": [
-              {
-                "group": [
-                  "@/editor",
-                  "@/editor/*",
-                  "**/editor/**"
-                ],
-                "message": "The subscriber design must not import the editor design."
-              }
-            ]
-          }
-        ]
+        "react/no-danger": "off"
       }
     }
   ]

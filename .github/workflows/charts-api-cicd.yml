@@ -36,20 +36,44 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Setup Node.js 18
+      - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: 18
-          # src/charts-api is a Yarn project; keep setup-node from caching it as it did before v7.
-          package-manager-cache: false
+          node-version-file: src/charts-api/.nvmrc
+          cache: npm
+          cache-dependency-path: src/charts-api/package-lock.json
 
       - name: Install dependencies
         working-directory: src/charts-api
-        run: yarn install --immutable
+        run: npm ci --no-audit --no-fund
 
-      - name: Compile check
+      - name: Linting
         working-directory: src/charts-api
-        run: yarn run build
+        run: npm run lint
+
+      - name: Formatting
+        working-directory: src/charts-api
+        run: npm run check
+
+      - name: Type-checking
+        working-directory: src/charts-api
+        run: npm run typecheck
+
+      - name: Tests
+        working-directory: src/charts-api
+        run: npm test
+
+      - name: Build
+        working-directory: src/charts-api
+        run: npm run build
+
+      - name: Build image and check rendering
+        run: |
+          docker build \
+            -f src/charts-api/Dockerfile \
+            -t ${{ env.IMAGE_NAME }}:${{ github.sha }} \
+            src/charts-api
+          bash src/charts-api/scripts/render-check.sh ${{ env.IMAGE_NAME }}:${{ github.sha }}
 
   cd-dev:
     name: CD — Deploy to Dev

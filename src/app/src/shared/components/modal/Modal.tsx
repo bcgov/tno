@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 
 import { Button, ButtonVariant } from '../button';
 import { Row } from '../flex';
+import { SafeHtml } from '../safe-html';
 import * as styled from './styled';
 
 export interface IModalProps {
@@ -63,7 +64,7 @@ export const Modal: React.FC<IModalProps> = ({
                   </Row>
                 )}
                 <Row className="modal-body">
-                  {body && <div dangerouslySetInnerHTML={{ __html: body as any }}></div>}
+                  {body && <SafeHtml html={body as string} profile="article" />}
                 </Row>
                 {!!component && <Row className="modal-body">{component}</Row>}
                 {type !== 'custom' && (

@@ -1,5 +1,7 @@
-using System.Diagnostics;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using TNO.Core.Processes;
+using TNO.Services.AutoClipper.Config;
 
 namespace TNO.Services.AutoClipper.Audio;
 
@@ -8,10 +10,17 @@ namespace TNO.Services.AutoClipper.Audio;
 /// </summary>
 public class AudioNormalizer : IAudioNormalizer
 {
+    private readonly AutoClipperOptions _options;
     private readonly ILogger<AudioNormalizer> _logger;
 
-    public AudioNormalizer(ILogger<AudioNormalizer> logger)
+    /// <summary>
+    /// Creates a new instance of an AudioNormalizer object, initializes with specified parameters.
+    /// </summary>
+    /// <param name="options">The ffmpeg executable and the time limit for a conversion.</param>
+    /// <param name="logger"></param>
+    public AudioNormalizer(IOptions<AutoClipperOptions> options, ILogger<AudioNormalizer> logger)
     {
+        _options = options.Value;
         _logger = logger;
     }
 
@@ -22,7 +31,8 @@ public class AudioNormalizer : IAudioNormalizer
     /// <param name="targetSampleRate"></param>
     /// <param name="cancellationToken"></param>
     /// <returns></returns>
-    /// <exception cref="InvalidOperationException"></exception>
+    /// <exception cref="InvalidOperationException">ffmpeg failed.</exception>
+    /// <exception cref="TimeoutException">ffmpeg did not finish within 'NormalizeTimeoutMinutes'; it was stopped.</exception>
     public async Task<string> NormalizeAsync(string sourceFile, int targetSampleRate, CancellationToken? cancellationToken = default)
     {
         var directory = Path.GetDirectoryName(sourceFile) ?? ".";
@@ -42,28 +52,43 @@ public class AudioNormalizer : IAudioNormalizer
         _logger.LogInformation("Normalizing audio {Source} -> {Dest}", sourceFile, normalizedFile);
         Directory.CreateDirectory(directory);
 
-        var process = new Process();
-        if (OperatingSystem.IsWindows())
+        // ffmpeg writes to a working name, so the normalized name only ever holds a finished file.
+        var partialFile = Path.Combine(directory, $"{Path.GetFileNameWithoutExtension(sourceFile)}.{targetSampleRate}hz.normalized.{Guid.NewGuid():N}.partial.wav");
+        try
         {
-            process.StartInfo.FileName = "cmd";
-            process.StartInfo.Arguments = $"/c ffmpeg -y -i \"{sourceFile}\" -ar {targetSampleRate} -ac 1 -c:a pcm_s16le \"{normalizedFile}\"";
+            var arguments = FfmpegArguments.Normalize(Path.GetFullPath(sourceFile), targetSampleRate, Path.GetFullPath(partialFile));
+            var result = await ProcessRunner.RunAsync(
+                _options.FFmpegPath,
+                arguments,
+                new ProcessRunOptions { Timeout = _options.GetNormalizeTimeout() },
+                cancellationToken ?? default);
+            if (result.ExitCode != 0)
+            {
+                _logger.LogError("ffmpeg normalization failed: {Output}", result.StandardError);
+                throw new InvalidOperationException($"Failed to normalize audio: {sourceFile}");
+            }
+            File.Move(partialFile, normalizedFile, overwrite: true);
         }
-        else
+        finally
         {
-            process.StartInfo.FileName = "/bin/sh";
-            process.StartInfo.Arguments = $"-c \"ffmpeg -y -i '{sourceFile}' -ar {targetSampleRate} -ac 1 -c:a pcm_s16le '{normalizedFile}' 2>&1\"";
-        }
-        process.StartInfo.UseShellExecute = false;
-        process.StartInfo.RedirectStandardOutput = true;
-        process.StartInfo.CreateNoWindow = true;
-        process.Start();
-        var output = await process.StandardOutput.ReadToEndAsync();
-        await process.WaitForExitAsync(cancellationToken ?? default);
-        if (process.ExitCode != 0)
-        {
-            _logger.LogError("ffmpeg normalization failed: {Output}", output);
-            throw new InvalidOperationException($"Failed to normalize audio: {sourceFile}");
+            DeletePartialFile(partialFile);
         }
         return normalizedFile;
+    }
+
+    /// <summary>
+    /// Delete the working file of a conversion that did not finish. A failure is logged, not thrown.
+    /// </summary>
+    /// <param name="partialFile"></param>
+    private void DeletePartialFile(string partialFile)
+    {
+        try
+        {
+            if (File.Exists(partialFile)) File.Delete(partialFile);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Failed to delete the working file {File}", partialFile);
+        }
     }
 }

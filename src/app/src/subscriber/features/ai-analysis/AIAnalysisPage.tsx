@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { BouncingSpinner, Show, TextArea } from '@/shared';
+import { BouncingSpinner, SafeHtml, Show, TextArea } from '@/shared';
 import { Button } from '@/subscriber/components/button';
 import { PageSection } from '@/subscriber/components/section';
 import { useAI } from '@/subscriber/store/hooks/subscriber';
@@ -73,10 +73,11 @@ export const AIAnalysisPage: React.FC = () => {
                   {message.text}
                 </div>
               ) : (
-                <div
+                <SafeHtml
                   key={index}
                   className="message assistant"
-                  dangerouslySetInnerHTML={{ __html: formatAnswer(message.text) }}
+                  html={formatAnswer(message.text)}
+                  profile="article"
                 />
               ),
             )}

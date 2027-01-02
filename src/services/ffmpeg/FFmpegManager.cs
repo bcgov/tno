@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Confluent.Kafka;
 using FTTLib;
 using Microsoft.Extensions.Logging;
@@ -6,7 +7,7 @@ using TNO.API.Areas.Services.Models.Content;
 using TNO.Ches;
 using TNO.Ches.Configuration;
 using TNO.Core.Exceptions;
-using TNO.Core.Extensions;
+using TNO.Core.Processes;
 using TNO.Entities;
 using TNO.Kafka;
 using TNO.Kafka.Models;
@@ -26,6 +27,16 @@ public class FFmpegManager : ServiceManager<FFmpegOptions>
     private readonly TaskStatus[] _notRunning = new TaskStatus[] { TaskStatus.Canceled, TaskStatus.Faulted, TaskStatus.RanToCompletion };
     private readonly WorkOrderStatus[] _activeWorkOrders = new WorkOrderStatus[] { WorkOrderStatus.Submitted, WorkOrderStatus.InProgress };
     private int _retries = 0;
+
+    /// <summary>
+    /// The contents a handler is working on. A content is handled by one handler at a time.
+    /// </summary>
+    private readonly ConcurrentDictionary<long, byte> _contentsInProgress = new();
+
+    /// <summary>
+    /// The note on the work order of a file reference that does not resolve under the volume.
+    /// </summary>
+    public const string UnresolvedReferenceNote = "The file reference does not name a file under the storage volume.";
     #endregion
 
     #region Properties
@@ -186,7 +197,7 @@ public class FFmpegManager : ServiceManager<FFmpegOptions>
     /// </summary>
     /// <param name="result"></param>
     /// <returns></returns>
-    private async Task HandleMessageAsync(ConsumeResult<string, IndexRequestModel> result)
+    protected async Task HandleMessageAsync(ConsumeResult<string, IndexRequestModel> result)
     {
         try
         {
@@ -199,16 +210,30 @@ public class FFmpegManager : ServiceManager<FFmpegOptions>
             }
             else
             {
-                var content = await this.Api.FindContentByIdAsync(request.ContentId);
-                if (content != null)
+                // The content is claimed before it is read, so everything this handler decides from is read while no other handler works on it.
+                if (!_contentsInProgress.TryAdd(request.ContentId, 0))
                 {
-                    // TODO: Handle multi-threading so that more than one transcription can be performed at a time.
-                    await UpdateAVAsync(request, content);
+                    this.Logger.LogInformation("Content is already being converted, message skipped. Content ID: {id}, Key: {key}", request.ContentId, result.Message.Key);
                 }
                 else
                 {
-                    // Identify requests for transcription for content that does not exist.
-                    this.Logger.LogWarning("Content does not exist for this message. Key: {Key}, Content ID: {ContentId}", result.Message.Key, request.ContentId);
+                    try
+                    {
+                        var content = await this.Api.FindContentByIdAsync(request.ContentId);
+                        if (content != null)
+                        {
+                            await UpdateAVAsync(request, content);
+                        }
+                        else
+                        {
+                            // Identify requests for transcription for content that does not exist.
+                            this.Logger.LogWarning("Content does not exist for this message. Key: {Key}, Content ID: {ContentId}", result.Message.Key, request.ContentId);
+                        }
+                    }
+                    finally
+                    {
+                        _contentsInProgress.TryRemove(request.ContentId, out _);
+                    }
                 }
 
                 // Inform Kafka this message is completed.
@@ -252,56 +277,75 @@ public class FFmpegManager : ServiceManager<FFmpegOptions>
             var workOrders = await this.Api.FindWorkOrderForContentIdAsync(content.Id);
             if (workOrders.Any(wo => wo.WorkType == WorkOrderType.FFmpeg && _activeWorkOrders.Contains(wo.Status))) return;
 
-            var sourcePath = Path.Join(this.Options.VolumePath, fileRef.Path.MakeRelativePath());
+            // Only references with a converter for their media type and extension are converted.
+            var sourceExt = Path.GetExtension(fileRef.Path);
+            var process = this.Options.Converters.FirstOrDefault(c => c.MediaTypeId == content.MediaTypeId && c.FromFormat.Equals(sourceExt, StringComparison.OrdinalIgnoreCase));
+            if (process == null) return;
+
+            string sourcePath;
+            try
+            {
+                // Stored paths are resolved under the volume.
+                sourcePath = MediaFilePlan.Resolve(this.Options.VolumePath, fileRef.Path);
+            }
+            catch (ArgumentException ex)
+            {
+                // A content has one failed work order for a reference that does not resolve, however many messages arrive for it.
+                if (workOrders.Any(wo => wo.WorkType == WorkOrderType.FFmpeg && wo.Status == WorkOrderStatus.Failed && wo.Note == UnresolvedReferenceNote))
+                {
+                    this.Logger.LogDebug("File reference does not resolve under the volume and already has a failed work order. Content ID: {Id}, Path: {path}", request.ContentId, fileRef.Path);
+                    return;
+                }
+                this.Logger.LogError("File reference does not resolve under the volume. Content ID: {Id}, Path: {path}, Details: {details}", request.ContentId, fileRef.Path, ex.Message);
+                await AddWorkOrderAsync(request, content, WorkOrderStatus.Failed, UnresolvedReferenceNote);
+                return;
+            }
+
             if (File.Exists(sourcePath))
             {
-                var sourceExt = Path.GetExtension(sourcePath);
-                var process = this.Options.Converters.FirstOrDefault(c => c.MediaTypeId == content.MediaTypeId && c.FromFormat.Equals(sourceExt, StringComparison.OrdinalIgnoreCase));
-                if (process != null)
+                var workOrder = await AddWorkOrderAsync(request, content) ?? throw new InvalidOperationException("Work order failed to be returned by API");
+                var contentType = !String.IsNullOrWhiteSpace(process.ToContentType) ? process.ToContentType : FTT.GetMimeType(process.ToFormat.Replace(".", ""));
+
+                try
                 {
-                    var workOrder = await AddWorkOrderAsync(request, content) ?? throw new InvalidOperationException("Work order failed to be returned by API");
-                    var contentType = !String.IsNullOrWhiteSpace(process.ToContentType) ? process.ToContentType : FTT.GetMimeType(process.ToFormat.Replace(".", ""));
-
-                    try
+                    this.Logger.LogInformation("Converting file. Content ID: {Id}, Path: {path}", request.ContentId, sourcePath);
+                    var newFile = await ConvertFile(sourcePath, process.ToFormat);
+                    if (!String.IsNullOrEmpty(newFile))
                     {
-                        this.Logger.LogInformation("Converting file. Content ID: {Id}, Path: {path}", request.ContentId, sourcePath);
-                        var newFile = await ConvertFile(sourcePath, process.ToFormat);
-                        if (!String.IsNullOrEmpty(newFile))
+                        this.Logger.LogInformation("Content has been processed.  Content ID: {id}, Path: {path}", request.ContentId, fileRef.Path);
+                        var retryCount = 1;
+
+                        while (workOrder.Status != WorkOrderStatus.Completed || retryCount <= this.Options.RetryUpdateLimit)
                         {
-                            this.Logger.LogInformation("Content has been processed.  Content ID: {id}, Path: {path}", request.ContentId, fileRef.Path);
-                            var retryCount = 1;
-
-                            while (workOrder.Status != WorkOrderStatus.Completed || retryCount <= this.Options.RetryUpdateLimit)
+                            // keep trying until successful or give up after retry limit.
+                            // Optimistic concurrency is causing issues.
+                            try
                             {
-                                // keep trying until successful or give up after retry limit.
-                                // Optimistic concurrency is causing issues.
-                                try
-                                {
-                                    content = await this.Api.FindContentByIdAsync(request.ContentId) ?? throw new InvalidOperationException("Unable to fetch latest version of content");
-                                    fileRef = content.FileReferences.FirstOrDefault() ?? throw new InvalidOperationException("Content is missing a file reference");
-                                    fileRef.Path = fileRef.Path.Replace(process.FromFormat, process.ToFormat);
-                                    fileRef.FileName = Path.GetFileName(fileRef.Path);
-                                    fileRef.ContentType = contentType;
+                                content = await this.Api.FindContentByIdAsync(request.ContentId) ?? throw new InvalidOperationException("Unable to fetch latest version of content");
+                                fileRef = content.FileReferences.FirstOrDefault() ?? throw new InvalidOperationException("Content is missing a file reference");
+                                // Only the last extension of the stored path changes.
+                                fileRef.Path = Path.ChangeExtension(fileRef.Path, ToExtension(process.ToFormat));
+                                fileRef.FileName = Path.GetFileName(fileRef.Path);
+                                fileRef.ContentType = contentType;
 
-                                    await this.Api.UpdateFileAsync(content, true, request.RequestorId);
-                                    workOrder.Status = WorkOrderStatus.Completed;
-                                    await this.Api.UpdateWorkOrderAsync(workOrder);
-                                    // File.Delete(sourcePath); // TODO: Delete old file
-                                    retryCount++;
-                                }
-                                catch (Exception ex)
-                                {
-                                    this.Logger.LogError(ex, "Update content failed.  Content ID: {id}, Path: {path}", request.ContentId, fileRef.Path);
-                                }
+                                await this.Api.UpdateFileAsync(content, true, request.RequestorId);
+                                workOrder.Status = WorkOrderStatus.Completed;
+                                await this.Api.UpdateWorkOrderAsync(workOrder);
+                                // File.Delete(sourcePath); // TODO: Delete old file
+                                retryCount++;
+                            }
+                            catch (Exception ex)
+                            {
+                                this.Logger.LogError(ex, "Update content failed.  Content ID: {id}, Path: {path}", request.ContentId, fileRef.Path);
                             }
                         }
                     }
-                    catch (Exception ex)
-                    {
-                        this.Logger.LogError(ex, "Converter failed.  Content ID: {id}, Path: {path}", request.ContentId, fileRef.Path);
-                        workOrder.Status = WorkOrderStatus.Failed;
-                        await this.Api.UpdateWorkOrderAsync(workOrder);
-                    }
+                }
+                catch (Exception ex)
+                {
+                    this.Logger.LogError(ex, "Converter failed.  Content ID: {id}, Path: {path}", request.ContentId, fileRef.Path);
+                    workOrder.Status = WorkOrderStatus.Failed;
+                    await this.Api.UpdateWorkOrderAsync(workOrder);
                 }
             }
             else
@@ -316,8 +360,10 @@ public class FFmpegManager : ServiceManager<FFmpegOptions>
     /// </summary>
     /// <param name="request"></param>
     /// <param name="content"></param>
+    /// <param name="status"></param>
+    /// <param name="note"></param>
     /// <returns>Whether a work order exists or is not required.</returns>
-    private async Task<API.Areas.Services.Models.WorkOrder.WorkOrderModel?> AddWorkOrderAsync(IndexRequestModel request, ContentModel content)
+    private async Task<API.Areas.Services.Models.WorkOrder.WorkOrderModel?> AddWorkOrderAsync(IndexRequestModel request, ContentModel content, WorkOrderStatus status = WorkOrderStatus.InProgress, string note = "")
     {
         var configuration = new Dictionary<string, object>();
         configuration.Add("contentId", content.Id);
@@ -325,8 +371,9 @@ public class FFmpegManager : ServiceManager<FFmpegOptions>
         var workOrder = new API.Areas.Services.Models.WorkOrder.WorkOrderModel()
         {
             WorkType = WorkOrderType.FFmpeg,
-            Status = WorkOrderStatus.InProgress,
+            Status = status,
             ContentId = request.ContentId,
+            Note = note,
             Configuration = configuration,
         };
         return await this.Api.AddWorkOrderAsync(workOrder);
@@ -334,31 +381,31 @@ public class FFmpegManager : ServiceManager<FFmpegOptions>
 
     /// <summary>
     /// Convert file to the specified type.
+    /// The output is written beside the source, with only the last extension changed.
     /// </summary>
-    /// <param name="sourceFile">File to convert</param>
+    /// <param name="sourceFile">Absolute path of the file to convert</param>
     /// <param name="fileExtension">Output file type</param>
     /// <returns>audio file name</returns>
     private async Task<string> ConvertFile(string sourceFile, string fileExtension)
     {
-        var ext = fileExtension.StartsWith('.') ? fileExtension : $".{fileExtension}";
-        var destFile = sourceFile.Replace(Path.GetExtension(sourceFile), ext);
-        var process = new System.Diagnostics.Process();
-        process.StartInfo.Verb = $"Convert File";
-        process.StartInfo.FileName = "/bin/sh";
-        process.StartInfo.Arguments = $"-c \"ffmpeg -i '{sourceFile}' -y '{destFile}' 2>&1 \"";
-        // process.StartInfo.Arguments = $"-c \"ffmpeg -i '{sourceFile}' -crf 17 -strict -2 -pix_fmt yuv420p -y '{destFile}' 2>&1 \"";
-        process.StartInfo.UseShellExecute = false;
-        process.StartInfo.RedirectStandardOutput = true;
-        process.StartInfo.CreateNoWindow = true;
-        process.Start();
-        var output = await process.StandardOutput.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        var result = process.ExitCode;
-        if (result != 0)
+        var destFile = MediaFilePlan.OutputFor(sourceFile, ToExtension(fileExtension));
+        var options = new ProcessRunOptions { Timeout = this.Options.GetConversionTimeout() };
+        var result = await ProcessRunner.RunAsync(this.Options.FFmpegPath, FfmpegArguments.Convert(sourceFile, destFile), options);
+        if (result.ExitCode != 0)
         {
-            this.Logger.LogError("File conversion error. Error code: {error}, Details: {details}", result, output);
+            this.Logger.LogError("File conversion error. Error code: {error}, Details: {details}", result.ExitCode, result.StandardError);
         }
-        return result == 0 ? destFile : String.Empty;
+        return result.ExitCode == 0 ? destFile : String.Empty;
+    }
+
+    /// <summary>
+    /// The converter's format as an extension with its leading '.'.
+    /// </summary>
+    /// <param name="format"></param>
+    /// <returns></returns>
+    private static string ToExtension(string format)
+    {
+        return format.StartsWith('.') ? format : $".{format}";
     }
     #endregion
 }

@@ -1,0 +1,17 @@
+{
+  "labels": ["Jan", "Feb", "Mar", "Apr", "May", "Jun"],
+  "datasets": [
+    {
+      "label": "Print",
+      "data": [30, 42, 38, 51, 47, 60],
+      "borderColor": "#4e79a7",
+      "backgroundColor": "#4e79a7"
+    },
+    {
+      "label": "Online",
+      "data": [22, 28, 35, 33, 41, 45],
+      "borderColor": "#f28e2b",
+      "backgroundColor": "#f28e2b"
+    }
+  ]
+}

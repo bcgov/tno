@@ -21,7 +21,7 @@ jobs:
       - name: Test release selection, ordering, and failure handling
         run: |
           python3 -m unittest discover -s .github/scripts -v
-          python3 -m unittest discover -s openshift/scripts/tests -p 'test_release*.py' -v
+          python3 -m unittest discover -s openshift/scripts/tests -v
       - name: Lint GitHub workflows
         run: |
           docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12 -shellcheck= \

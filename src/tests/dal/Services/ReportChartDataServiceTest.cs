@@ -384,16 +384,52 @@ public class ReportChartDataServiceTest : IDisposable
     }
 
     [Fact]
-    public async Task Colours_KeepTheSentimentScriptAsAString()
+    public async Task Colours_FollowTheSentimentOfEachValue()
     {
-        Respond(Total(1));
-        var data = (await Service.GetChartDataAsync(Request(new ChartSectionSettingsModel { GroupBy = "", Dataset = "", DatasetValue = "sentiment" }))).Data;
+        // Positive, no value, negative and zero, in label order.
+        Respond(Total(6, """
+            {"l0":{"buckets":[
+                {"key":"A","doc_count":2,"tone":{"sum":{"value":5},"count":{"value":2}}},
+                {"key":"B","doc_count":1,"tone":{"sum":{"value":0},"count":{"value":0}}},
+                {"key":"C","doc_count":2,"tone":{"sum":{"value":-3},"count":{"value":2}}},
+                {"key":"D","doc_count":1,"tone":{"sum":{"value":0},"count":{"value":1}}}]}}
+            """));
+        var settings = new ChartSectionSettingsModel { GroupBy = "source", Dataset = "", DatasetValue = "sentiment", DatasetColors = ["#0a0", "#aa0", "#a00"] };
+
+        var data = (await Service.GetChartDataAsync(Request(settings))).Data;
+
         var json = JsonSerializer.SerializeToElement(data);
         var dataset = json.GetProperty("datasets")[0];
-        Assert.StartsWith("(ctx,options) =>", dataset.GetProperty("backgroundColor").GetString());
+        Assert.Equal(new double?[] { 3, null, -2, 0 }, data.Datasets.Single().Data);
+        Assert.Equal("""["#0a0","#aa0","#a00","#aa0"]""", dataset.GetProperty("backgroundColor").GetRawText());
+        Assert.Equal("""["green","gold","red","gold"]""", dataset.GetProperty("borderColor").GetRawText());
         Assert.Equal("Average Sentiment", dataset.GetProperty("label").GetString());
         Assert.True(dataset.GetProperty("spanGaps").GetBoolean());
         Assert.Equal(2, dataset.GetProperty("borderWidth").GetInt32());
+    }
+
+    [Fact]
+    public async Task Colours_FollowingSentiment_AreOnePerValue_WithoutGrouping()
+    {
+        Respond(Total(1));
+        var data = (await Service.GetChartDataAsync(Request(new ChartSectionSettingsModel { GroupBy = "", Dataset = "", DatasetValue = "sentiment" }))).Data;
+
+        var dataset = Assert.Single(JsonSerializer.SerializeToElement(data).GetProperty("datasets").EnumerateArray());
+
+        Assert.Equal(JsonValueKind.Array, dataset.GetProperty("backgroundColor").ValueKind);
+        Assert.Equal(dataset.GetProperty("data").GetArrayLength(), dataset.GetProperty("backgroundColor").GetArrayLength());
+        Assert.Equal(dataset.GetProperty("data").GetArrayLength(), dataset.GetProperty("borderColor").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Colours_FollowingSentiment_UseTheDefaultPaletteWhenAColourIsNotValid()
+    {
+        Respond(Total(1, """{"l0":{"buckets":[{"key":"A","doc_count":1,"tone":{"sum":{"value":1},"count":{"value":1}}}]}}"""));
+        var settings = new ChartSectionSettingsModel { GroupBy = "source", Dataset = "", DatasetValue = "sentiment", DatasetColors = ["not a colour", "#aa0", "#a00"] };
+
+        var dataset = (await Service.GetChartDataAsync(Request(settings))).Data.Datasets.Single();
+
+        Assert.Equal("""["green"]""", JsonSerializer.Serialize(dataset.BackgroundColor));
     }
 
     [Fact]

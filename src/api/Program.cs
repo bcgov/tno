@@ -276,6 +276,9 @@ builder.Services.AddOptions<OrphanScanOptions>().Bind(builder.Configuration.GetS
     .Validate(o => o.BatchTimeoutSeconds >= 5 && o.BatchTimeoutSeconds <= 60, "OrphanScan BatchTimeoutSeconds must be from 5 to 60.")
     .ValidateOnStart();
 builder.Services.AddHostedService<OrphanScanWorker>();
+builder.Services.AddOptions<TNO.DAL.Config.LinkGrantOptions>().Bind(builder.Configuration.GetSection("LinkGrant"))
+    .Validate(o => o.LifetimeDays >= 1 && o.LifetimeDays <= 30, "LinkGrant LifetimeDays must be from 1 to 30.")
+    .ValidateOnStart();
 builder.Services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
 
 var app = builder.Build();

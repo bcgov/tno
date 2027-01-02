@@ -215,6 +215,7 @@ public class ChartTemplateController : ControllerBase
     // [Produces(MediaTypeNames.Text.Plain)] // TODO: Figure out how to use a Produces with text/plain.
     [ProducesResponseType(typeof(string), (int)HttpStatusCode.OK, MediaTypeNames.Text.Plain)]
     [ProducesResponseType(typeof(ErrorResponseModel), (int)HttpStatusCode.BadRequest)]
+    [ProducesResponseType(typeof(ErrorResponseModel), (int)HttpStatusCode.BadGateway)]
     [SwaggerOperation(Tags = new[] { "Chart" })]
     public async Task<IActionResult> GenerateBase64Async(ChartPreviewRequestModel model)
     {
@@ -245,8 +246,24 @@ public class ChartTemplateController : ControllerBase
 
         var chartTemplate = new TemplateEngine.Models.Reports.ChartEngineContentModel("test", chart, sections, content);
         await ApplyPreviewAggregationsAsync(model, chartTemplate);
-        var base64Image = await _reportHelper.GenerateBase64ImageAsync(new TemplateEngine.Models.Charts.ChartRequestModel(chartTemplate, model.ChartData), true);
-        return Ok(base64Image);
+        try
+        {
+            var base64Image = await _reportHelper.GenerateBase64ImageAsync(new TemplateEngine.Models.Charts.ChartRequestModel(chartTemplate, model.ChartData), true);
+            return Ok(base64Image);
+        }
+        catch (TemplateEngine.Charts.ChartRenderException ex)
+        {
+            // The chart service refused these settings, or it gave no usable answer.
+            var refused = ex.StatusCode == HttpStatusCode.BadRequest;
+            return StatusCode(
+                (int)(refused ? HttpStatusCode.BadRequest : HttpStatusCode.BadGateway),
+                new ErrorResponseModel(
+                    refused ? "The chart could not be drawn with these settings." : "The chart service is not available.",
+                    refused ? ex.Detail ?? "" : "")
+                {
+                    Type = nameof(TemplateEngine.Charts.ChartRenderException),
+                });
+        }
     }
     #endregion
 

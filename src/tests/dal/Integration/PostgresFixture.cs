@@ -50,13 +50,13 @@ public sealed class PostgresFixture : IDisposable
     /// <summary>
     /// A new context on the integration database.
     /// </summary>
-    /// <param name="interceptor">Optional command observer for SQL projection tests.</param>
+    /// <param name="interceptors">Optional observers, e.g. of the commands for SQL projection tests.</param>
     /// <returns></returns>
-    public TNOContext CreateContext(DbCommandInterceptor? interceptor = null)
+    public TNOContext CreateContext(params IInterceptor[] interceptors)
     {
         if (_dataSource == null) throw new InvalidOperationException($"{PostgresFactAttribute.Variable} is not set.");
         var options = new DbContextOptionsBuilder<TNOContext>().UseNpgsql(_dataSource);
-        if (interceptor != null) options.AddInterceptors(interceptor);
+        if (interceptors.Length > 0) options.AddInterceptors(interceptors);
         return new TNOContext(options.Options);
     }
 

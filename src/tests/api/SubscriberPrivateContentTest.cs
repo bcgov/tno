@@ -53,4 +53,22 @@ public class SubscriberPrivateContentTest
         Assert.Equal(99, saved.Id);
         contents.VerifyAll();
     }
+
+    [Fact]
+    public void ContentCreatedFromAModelHasNoFileReferences()
+    {
+        var model = new ContentModel
+        {
+            Headline = "My private article",
+            Uid = "private-story",
+            OtherSource = "Manual source",
+            LicenseId = 1,
+            MediaTypeId = 1,
+            FileReferences = [new FileReferenceModel { ContentType = "image/jpeg", FileName = "front-page.jpg", Path = "Daily_News/front-page.jpg" }],
+        };
+
+        var content = (Content)model;
+
+        Assert.Empty(content.FileReferences);
+    }
 }

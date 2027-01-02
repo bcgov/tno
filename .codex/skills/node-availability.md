@@ -40,6 +40,6 @@ export NVM_DIR="$HOME/.nvm" && . "$NVM_DIR/nvm.sh" && cd src/app && nvm use >/de
 
 - `src/app/` (editor and subscriber designs) is an npm project on Node 26 (`src/app/.nvmrc`,
   `engines` in `src/app/package.json`). Install with `npm ci`; never use Yarn there.
-- `src/charts-api` (charts API) is separate and still uses Node 18 with Yarn 3:
-  `nvm use 18 >/dev/null && yarn build` from `src/charts-api`.
+- `src/charts-api` (charts API) is a separate npm project on Node 26:
+  `npm ci && npm run build` from `src/charts-api`.
 - If `nvm use` reports the version is not installed, run `nvm install` in `src/app/`.

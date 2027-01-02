@@ -38,7 +38,12 @@ vi.mock('../../../features/my-reports/edit/view/styled', () => ({ ReportView: 'd
 vi.mock('../../../features/my-reports/edit/view/ReportViewPromptButton', () => ({
   ReportViewPromptButton: () => null,
 }));
-vi.mock('@/shared', () => ({
+vi.mock('@/shared', async () => ({
+  SafeHtml: (
+    await vi.importActual<typeof import('@/shared/components/safe-html')>(
+      '@/shared/components/safe-html',
+    )
+  ).SafeHtml,
   AISectionStatusName: { NotStarted: 'NotStarted', Generating: 'Generating' },
   MessageTargetKey: { ReportStatus: 'ReportStatus' },
   Col: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,

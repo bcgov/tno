@@ -6,6 +6,7 @@ import {
   IReportMessageModel,
   IReportSectionSettingsModel,
   MessageTargetKey,
+  SafeHtml,
   Spinner,
   Wysiwyg,
 } from '@/shared';
@@ -538,7 +539,7 @@ export const AIPromptWorkbench: React.FC<IAIPromptWorkbenchProps> = ({ index, op
                       {turn.text}
                       {turn.suggestedPrompt && (
                         <div className="suggested">
-                          <div dangerouslySetInnerHTML={{ __html: turn.suggestedPrompt }} />
+                          <SafeHtml html={turn.suggestedPrompt} profile="article" />
                           <Button
                             variant="secondary"
                             onClick={() => setDraftPrompt(turn.suggestedPrompt ?? '')}

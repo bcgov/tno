@@ -16,6 +16,9 @@
   "include": [
     "src"
   ],
+  "exclude": [
+    "src/**/*.test.ts"
+  ],
   "watchOptions": {
     "excludeDirectories": [
       "**/node_modules",
