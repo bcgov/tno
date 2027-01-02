@@ -187,42 +187,49 @@ def parallel_limit():
     return int(value)
 
 
-def roll_out_together(items, limit):
-    """Roll workloads out, at most `limit` at a time.
+def roll_out_together(groups, limit):
+    """Roll out each group of workloads in turn, at most `limit` workloads at a time.
 
-    Each rollout's output is printed as one block when it ends. After a failure no further rollout
-    starts; those already running are left to finish, so no workload is abandoned half-way.
+    Each rollout's output is printed as one block when it ends. Once a rollout has failed no
+    further rollout starts, in this group or a later one; those already running are left to
+    finish, so no workload is abandoned half-way. The error names what failed and what was
+    never started.
     """
-    if not items:
-        return
-    failed, not_started = [], []
-    stop = threading.Event()
-    report = threading.Lock()
+    planned = [item for group in groups for item in group]
+    # One lock makes "no rollout has failed, so start this one" a single step, and keeps the
+    # printed blocks whole.
+    lock = threading.Lock()
+    started, failed = [], []
 
     def roll_out(item):
         entry, container = item
         resource = resource_of(entry)
-        if stop.is_set():
-            not_started.append(resource)
-            return
-        with report:
-            print(f"Promoting {resource} to {entry['image']}", flush=True)
+        output = ""
         try:
-            result = subprocess.run(rollout_command(entry, container), text=True,
-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            ok, output = result.returncode == 0, result.stdout or ""
-        except OSError as error:
-            ok, output = False, str(error)
-        if not ok:
-            stop.set()
-            failed.append(resource)
-        with report:
-            print(f"::group::{resource}: {'rolled out' if ok else 'FAILED'}\n{output.rstrip()}\n::endgroup::", flush=True)
+            with lock:
+                if failed:
+                    return
+                started.append(resource)
+                print(f"Promoting {resource} to {entry['image']}", flush=True)
+                process = subprocess.Popen(rollout_command(entry, container), text=True, errors="replace",
+                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            output = process.communicate()[0] or ""
+            ok = process.returncode == 0
+        except Exception as error:  # a rollout that cannot be started or read counts as failed
+            ok, output = False, f"{output}\n{type(error).__name__}: {error}"
+        with lock:
+            if not ok:
+                failed.append(resource)
+            print(f"::group::{resource}: {'rolled out' if ok else 'FAILED'}\n{output.strip()}\n::endgroup::", flush=True)
 
-    with ThreadPoolExecutor(max_workers=limit) as pool:
-        list(pool.map(roll_out, items))
+    for group in groups:
+        if failed:
+            break
+        with ThreadPoolExecutor(max_workers=limit) as pool:
+            list(pool.map(roll_out, group))
     if failed:
         message = "PROD rollout failed: " + ", ".join(failed)
+        not_started = [resource_of(entry) for entry, _ in planned if resource_of(entry) not in started]
         if not_started:
             message += "; not started: " + ", ".join(not_started)
         raise ValueError(message)
@@ -236,6 +243,7 @@ def promote(manifest):
     planned = []
     skipped = []
     images = set()
+    seen = set()
     for entry in manifest["workloads"]:
         if entry["kind"] not in {"deployment", "statefulset"} or not re.fullmatch(r"[a-z0-9-]+", entry["name"]):
             raise ValueError("Invalid workload in release artifact")
@@ -244,6 +252,9 @@ def promote(manifest):
             raise ValueError("Unexpected registry")
         digest_image(entry["image"], repo)
         resource = f"{entry['kind']}/{entry['name']}"
+        if resource in seen:
+            raise ValueError(f"{resource} is listed twice in the release artifact")
+        seen.add(resource)
         # TEST can run workloads PROD does not. Promoting never creates a
         # workload: one missing from PROD is reported and skipped, the rest of the release goes ahead.
         if not exists(PROD, resource):
@@ -282,8 +293,8 @@ def promote(manifest):
     # others to be on the new release.
     limit = parallel_limit()
     rest = [item for item in planned if resource_of(item[0]) not in API_WORKLOADS]
-    roll_out_together([item for item in rest if resource_of(item[0]) not in LAST_WORKLOADS], limit)
-    roll_out_together([item for item in rest if resource_of(item[0]) in LAST_WORKLOADS], limit)
+    roll_out_together([[item for item in rest if resource_of(item[0]) not in LAST_WORKLOADS],
+                       [item for item in rest if resource_of(item[0]) in LAST_WORKLOADS]], limit)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         summary.write(f"## PROD promotion completed\n\nDeployed TEST release `{manifest['sha']}` by digest.\n")
         if skipped:

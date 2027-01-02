@@ -48,7 +48,8 @@ A `master` release that passes in TEST continues to PROD after an approval:
 2. **Approve and promote TEST images to PROD** (`promote-prod`) runs in the `prod`
    environment, which requires a reviewer's approval. After approval,
    `promote_release.py promote`:
-   - checks every workload and image first and changes nothing if one is wrong;
+   - checks every workload and image first and changes nothing if one is wrong, or if a
+     workload is listed twice;
    - tags each image's current `:prod` as `:prod-backup` (an image released to PROD
      for the first time has no `:prod` yet and is not backed up);
    - runs the tested migration in PROD, then tags the tested digests `:prod`;
