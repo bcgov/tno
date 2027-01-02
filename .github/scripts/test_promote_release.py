@@ -38,6 +38,21 @@ def pod(image=IMAGE, ready=True):
     return {'metadata': {}, 'status': {'containerStatuses': [{'name': 'api', 'ready': ready, 'imageID': 'docker-pullable://' + image}]}}
 
 
+class UnreadableLog:
+    """A rollout log that accepts output and cannot be read back."""
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *error):
+        return False
+
+    def write(self, data):
+        return len(data)
+
+    def seek(self, position):
+        raise OSError('disk error')
+
+
 class PromotionTests(unittest.TestCase):
     def test_safe_oc_commands_retry_transient_connection_failures(self):
         error = release.subprocess.CalledProcessError(1, 'oc', stderr='connect: connection refused')
@@ -156,12 +171,13 @@ class PromotionTests(unittest.TestCase):
                                           'image': f'{release.REGISTRY}/{repo}@sha256:' + 'd' * 64})
         return manifest
 
-    def promote_with(self, manifest, rollout, changes=None, **environment):
+    def promote_with(self, manifest, rollout, changes=None, cannot_start=(), **environment):
         """Promote with `rollout(resource)` standing in for rollout.sh; returns the summary text.
 
         `rollout` runs while the stand-in process is awaited and returns its exit code (None is 0).
-        `self.launched` lists the workloads in the order their process was started. `changes`
-        collects every registry command and the migration.
+        `self.launched` lists the workloads in the order their process was started and
+        `self.waited` those whose process was waited for. `changes` collects every registry
+        command and the migration. A workload in `cannot_start` fails to start its process.
         """
         self.launched = launched = []
         changes = [] if changes is None else changes
@@ -180,15 +196,21 @@ class PromotionTests(unittest.TestCase):
             if code:
                 raise release.subprocess.CalledProcessError(code, args)
 
-        class Process:  # every other workload: started, then awaited
-            def __init__(self, args, **kwargs):
-                self.resource = f'{args[3]}/{args[4]}'
-                self.returncode = None
-                launched.append(self.resource)
+        self.waited = waited = []
 
-            def communicate(self):
-                self.returncode = rollout(self.resource) or 0
-                return 'rollout output\n', None
+        class Process:  # every other workload: started, then awaited
+            def __init__(self, args, stdout, **kwargs):
+                self.resource = f'{args[3]}/{args[4]}'
+                if self.resource in cannot_start:
+                    raise OSError('bash is missing')
+                launched.append(self.resource)
+                stdout.write(b'rollout output\n')
+
+            def wait(self):
+                try:
+                    return rollout(self.resource) or 0
+                finally:
+                    waited.append(self.resource)
         with tempfile.TemporaryDirectory() as temp, \
                 patch.dict(os.environ, GITHUB_SHA='commit', GITHUB_RUN_ID='123',
                            GITHUB_STEP_SUMMARY=temp + '/summary', **environment), \
@@ -274,16 +296,40 @@ class PromotionTests(unittest.TestCase):
         self.assertNotIn('deployment/charts-api', self.launched)
         self.assertTrue(any(text.startswith('::group::deployment/reporting-service: rolled out') for text in printed))
 
-    def test_rollout_that_cannot_be_started_or_read_counts_as_failed(self):
-        def rollout(resource):
-            if resource == 'deployment/content-service':
-                raise RuntimeError('output could not be read')
+    def test_rollout_that_cannot_be_started_counts_as_failed(self):
         printed = []
         with patch('builtins.print', side_effect=lambda text, **kw: printed.append(text)), \
                 self.assertRaisesRegex(ValueError, r'^PROD rollout failed: deployment/content-service; not started: '
                                                    r'deployment/editor, deployment/charts-api$'):
-            self.promote_with(self.release_of('content-service', 'editor', 'charts-api'), rollout, PROMOTE_PARALLEL='1')
-        self.assertTrue(any('FAILED' in text and 'RuntimeError: output could not be read' in text for text in printed))
+            self.promote_with(self.release_of('content-service', 'editor', 'charts-api'), lambda resource: None,
+                              cannot_start=['deployment/content-service'], PROMOTE_PARALLEL='1')
+        self.assertTrue(any('FAILED' in text and 'OSError: bash is missing' in text for text in printed))
+        self.assertEqual(self.launched, ['statefulset/api', 'deployment/api-services'])
+
+    def test_every_started_rollout_is_waited_for(self):
+        # Also when others fail, and when its own output cannot be read afterwards.
+        others, all_running = [], threading.Event()
+
+        def rollout(resource):
+            if resource == 'deployment/content-service':
+                all_running.wait(10)  # fails once the other two are rolling out
+                return 1
+            if resource.startswith('deployment/') and resource != 'deployment/api-services':
+                others.append(resource)
+                if len(others) == 2:
+                    all_running.set()
+        with patch.object(release.tempfile, 'TemporaryFile', side_effect=lambda: UnreadableLog()), \
+                patch('builtins.print') as printed, \
+                self.assertRaisesRegex(ValueError, '^PROD rollout failed: deployment/content-service; '
+                                                   'not started: deployment/charts-api$'):
+            self.promote_with(self.release_of('content-service', 'reporting-service', 'editor', 'charts-api'),
+                              rollout, PROMOTE_PARALLEL='3')
+        self.assertEqual(sorted(self.waited), sorted(self.launched[2:]))
+        self.assertEqual(len(self.waited), 3)
+        output = '\n'.join(str(call.args[0]) for call in printed.call_args_list)
+        # An unreadable log does not change a rollout's result.
+        self.assertIn('::group::deployment/editor: rolled out\nThe output could not be read. OSError: disk error', output)
+        self.assertIn('::group::deployment/content-service: FAILED\nThe output could not be read.', output)
 
     def test_rollouts_run_the_real_script_and_report_its_output_and_result(self):
         # No stand-in for the process here: a small rollout.sh shows the arguments, output and exit code arrive.

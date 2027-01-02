@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -204,19 +205,27 @@ def roll_out_together(groups, limit):
     def roll_out(item):
         entry, container = item
         resource = resource_of(entry)
-        output = ""
-        try:
-            with lock:
-                if failed:
-                    return
-                started.append(resource)
-                print(f"Promoting {resource} to {entry['image']}", flush=True)
-                process = subprocess.Popen(rollout_command(entry, container), text=True, errors="replace",
-                                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            output = process.communicate()[0] or ""
-            ok = process.returncode == 0
-        except Exception as error:  # a rollout that cannot be started or read counts as failed
-            ok, output = False, f"{output}\n{type(error).__name__}: {error}"
+        ok, output = False, ""
+        # The output goes to a file, not a pipe, so waiting for the rollout never depends on
+        # reading it: a rollout that has started is always waited for.
+        with tempfile.TemporaryFile() as log:
+            try:
+                with lock:
+                    if failed:
+                        return
+                    started.append(resource)
+                    print(f"Promoting {resource} to {entry['image']}", flush=True)
+                    process = subprocess.Popen(rollout_command(entry, container),
+                                               stdout=log, stderr=subprocess.STDOUT)
+            except Exception as error:  # a rollout that cannot be started counts as failed
+                output = f"{type(error).__name__}: {error}"
+            else:
+                ok = process.wait() == 0
+                try:
+                    log.seek(0)
+                    output = log.read().decode(errors="replace")
+                except Exception as error:  # the result stands; only its output is missing
+                    output = f"The output could not be read. {type(error).__name__}: {error}"
         with lock:
             if not ok:
                 failed.append(resource)
