@@ -331,6 +331,33 @@ class PromotionTests(unittest.TestCase):
         self.assertIn('::group::deployment/editor: rolled out\nThe output could not be read. OSError: disk error', output)
         self.assertIn('::group::deployment/content-service: FAILED\nThe output could not be read.', output)
 
+    def test_rollout_whose_log_cannot_be_created_counts_as_failed_while_another_runs(self):
+        real, state = release.tempfile.TemporaryFile, {'failed': False}
+        failure_reported = threading.Event()
+
+        def log():
+            # The second of the two rollouts to start cannot create its log; the first is running.
+            if len(self.launched) == 3 and not state['failed']:
+                state['failed'] = True
+                raise OSError('no space left on device')
+            return real()
+
+        def show(text, **kwargs):
+            if ': FAILED' in text:
+                failure_reported.set()
+
+        def rollout(resource):
+            if resource in ('deployment/content-service', 'deployment/reporting-service'):
+                failure_reported.wait(10)  # still running when the failure is recorded
+        with patch.object(release.tempfile, 'TemporaryFile', side_effect=log), \
+                patch('builtins.print', side_effect=show), \
+                self.assertRaisesRegex(ValueError, r'^PROD rollout failed: deployment/(content|reporting)-service; '
+                                                   r'not started: deployment/editor, deployment/charts-api$'):
+            self.promote_with(self.release_of('content-service', 'reporting-service', 'editor', 'charts-api'),
+                              rollout, PROMOTE_PARALLEL='2')
+        self.assertEqual(len(self.launched), 3)
+        self.assertEqual(self.waited, self.launched[2:])
+
     def test_rollouts_run_the_real_script_and_report_its_output_and_result(self):
         # No stand-in for the process here: a small rollout.sh shows the arguments, output and exit code arrive.
         entries = [({'kind': 'deployment', 'name': name, 'image': f'{release.REGISTRY}/{name}@sha256:' + 'd' * 64}, 'c')

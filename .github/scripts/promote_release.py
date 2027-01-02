@@ -205,27 +205,33 @@ def roll_out_together(groups, limit):
     def roll_out(item):
         entry, container = item
         resource = resource_of(entry)
-        ok, output = False, ""
-        # The output goes to a file, not a pipe, so waiting for the rollout never depends on
-        # reading it: a rollout that has started is always waited for.
-        with tempfile.TemporaryFile() as log:
+        ok, output, log, process = False, "", None, None
+        try:
+            with lock:
+                if failed:
+                    return
+                started.append(resource)
+                # The output goes to a file, not a pipe, so waiting for the rollout never
+                # depends on reading it.
+                log = tempfile.TemporaryFile()
+                print(f"Promoting {resource} to {entry['image']}", flush=True)
+                process = subprocess.Popen(rollout_command(entry, container),
+                                           stdout=log, stderr=subprocess.STDOUT)
+        except Exception as error:  # a rollout that cannot be started counts as failed
+            output = f"{type(error).__name__}: {error}"
+        if process is not None:
+            # A rollout that has started is always waited for.
+            ok = process.wait() == 0
             try:
-                with lock:
-                    if failed:
-                        return
-                    started.append(resource)
-                    print(f"Promoting {resource} to {entry['image']}", flush=True)
-                    process = subprocess.Popen(rollout_command(entry, container),
-                                               stdout=log, stderr=subprocess.STDOUT)
-            except Exception as error:  # a rollout that cannot be started counts as failed
-                output = f"{type(error).__name__}: {error}"
-            else:
-                ok = process.wait() == 0
-                try:
-                    log.seek(0)
-                    output = log.read().decode(errors="replace")
-                except Exception as error:  # the result stands; only its output is missing
-                    output = f"The output could not be read. {type(error).__name__}: {error}"
+                log.seek(0)
+                output = log.read().decode(errors="replace")
+            except Exception as error:  # the result stands; only its output is missing
+                output = f"The output could not be read. {type(error).__name__}: {error}"
+        if log is not None:
+            try:
+                log.close()
+            except Exception:
+                pass
         with lock:
             if not ok:
                 failed.append(resource)
